@@ -18,9 +18,7 @@ package support
 
 import (
 	trainerclient "github.com/kubeflow/trainer/v2/pkg/client/clientset/versioned"
-	kubeflowclient "github.com/kubeflow/training-operator/pkg/client/clientset/versioned"
 	olmclient "github.com/operator-framework/operator-lifecycle-manager/pkg/api/client/clientset/versioned"
-	rayclient "github.com/ray-project/kuberay/ray-operator/pkg/client/clientset/versioned"
 
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
@@ -42,14 +40,12 @@ import (
 type Client interface {
 	Core() kubernetes.Interface
 	Trainer() trainerclient.Interface
-	Kubeflow() kubeflowclient.Interface
 	JobSet() jobsetclient.Interface
 	Kueue() kueueclient.Interface
 	KueueOperator() kueueoperatorclient.Interface
 	Machine() machinev1.Interface
 	Route() routev1.Interface
 	Image() imagev1.Interface
-	Ray() rayclient.Interface
 	Dynamic() dynamic.Interface
 	Storage() storageclient.StorageV1Interface
 	OLM() olmclient.Interface
@@ -58,14 +54,12 @@ type Client interface {
 type testClient struct {
 	core          kubernetes.Interface
 	trainer       trainerclient.Interface
-	kubeflow      kubeflowclient.Interface
 	jobset        jobsetclient.Interface
 	kueue         kueueclient.Interface
 	kueueOperator kueueoperatorclient.Interface
 	machine       machinev1.Interface
 	route         routev1.Interface
 	image         imagev1.Interface
-	ray           rayclient.Interface
 	dynamic       dynamic.Interface
 	storage       storageclient.StorageV1Interface
 	olm           olmclient.Interface
@@ -79,10 +73,6 @@ func (t *testClient) Core() kubernetes.Interface {
 
 func (t *testClient) Trainer() trainerclient.Interface {
 	return t.trainer
-}
-
-func (t *testClient) Kubeflow() kubeflowclient.Interface {
-	return t.kubeflow
 }
 
 func (t *testClient) JobSet() jobsetclient.Interface {
@@ -107,10 +97,6 @@ func (t *testClient) Route() routev1.Interface {
 
 func (t *testClient) Image() imagev1.Interface {
 	return t.image
-}
-
-func (t *testClient) Ray() rayclient.Interface {
-	return t.ray
 }
 
 func (t *testClient) Dynamic() dynamic.Interface {
@@ -147,11 +133,6 @@ func newTestClient(cfg *rest.Config) (Client, *rest.Config, error) {
 		return nil, nil, err
 	}
 
-	kubeflowClient, err := kubeflowclient.NewForConfig(cfg)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	jobsetClient, err := jobsetclient.NewForConfig(cfg)
 	if err != nil {
 		return nil, nil, err
@@ -182,11 +163,6 @@ func newTestClient(cfg *rest.Config) (Client, *rest.Config, error) {
 		return nil, nil, err
 	}
 
-	rayClient, err := rayclient.NewForConfig(cfg)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	dynamicClient, err := dynamic.NewForConfig(cfg)
 	if err != nil {
 		return nil, nil, err
@@ -205,14 +181,12 @@ func newTestClient(cfg *rest.Config) (Client, *rest.Config, error) {
 	return &testClient{
 		core:          kubeClient,
 		trainer:       trainerClient,
-		kubeflow:      kubeflowClient,
 		jobset:        jobsetClient,
 		kueue:         kueueClient,
 		kueueOperator: kueueOperatorClient,
 		machine:       machineClient,
 		route:         routeClient,
 		image:         imageClient,
-		ray:           rayClient,
 		dynamic:       dynamicClient,
 		storage:       storageClient,
 		olm:           olmClient,

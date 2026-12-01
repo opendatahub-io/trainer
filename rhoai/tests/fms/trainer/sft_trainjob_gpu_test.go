@@ -32,9 +32,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	jobsetv1alpha2 "sigs.k8s.io/jobset/api/jobset/v1alpha2"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common"
-	. "github.com/opendatahub-io/distributed-workloads/tests/common/support"
-	"github.com/opendatahub-io/distributed-workloads/tests/fms"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
+	"github.com/opendatahub-io/trainer/rhoai/tests/fms"
 )
 
 func TestMultiGpuTrainJobAllamBeta13bChatGptq(t *testing.T) {

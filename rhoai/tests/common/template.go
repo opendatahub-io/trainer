@@ -22,7 +22,7 @@ import (
 
 	"github.com/onsi/gomega"
 
-	"github.com/opendatahub-io/distributed-workloads/tests/common/support"
+	"github.com/opendatahub-io/trainer/rhoai/tests/common/support"
 )
 
 func ParseAWSArgs(t support.Test, inputTemplate []byte) []byte {

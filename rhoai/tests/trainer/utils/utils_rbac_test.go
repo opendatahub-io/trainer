@@ -24,7 +24,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common/support"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
 )
 
 func TestGrantTrainerUserAccess(t *testing.T) {

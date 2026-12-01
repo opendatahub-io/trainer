@@ -23,7 +23,7 @@ import (
 	"slices"
 	"strings"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common/support"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
 )
 
 const (

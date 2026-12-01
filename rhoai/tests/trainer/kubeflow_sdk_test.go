@@ -19,9 +19,9 @@ package trainer
 import (
 	"testing"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common"
-	support "github.com/opendatahub-io/distributed-workloads/tests/common/support"
-	sdktests "github.com/opendatahub-io/distributed-workloads/tests/trainer/sdk_tests"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common"
+	support "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
+	sdktests "github.com/opendatahub-io/trainer/rhoai/tests/trainer/sdk_tests"
 )
 
 func TestKubeflowSdk(t *testing.T) {

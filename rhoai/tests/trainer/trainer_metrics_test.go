@@ -19,9 +19,9 @@ import (
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/client-go/transport/spdy"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common"
-	. "github.com/opendatahub-io/distributed-workloads/tests/common/support"
-	trainerutils "github.com/opendatahub-io/distributed-workloads/tests/trainer/utils"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
+	trainerutils "github.com/opendatahub-io/trainer/rhoai/tests/trainer/utils"
 )
 
 const (

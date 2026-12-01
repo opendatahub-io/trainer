@@ -31,8 +31,8 @@ import (
 	jobsetv1alpha2 "sigs.k8s.io/jobset/api/jobset/v1alpha2"
 	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common/support"
-	"github.com/opendatahub-io/distributed-workloads/tests/fms"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
+	"github.com/opendatahub-io/trainer/rhoai/tests/fms"
 )
 
 func TestTrainJobWithSFTtrainerFinetuning(t *testing.T) {

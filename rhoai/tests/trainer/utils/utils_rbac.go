@@ -19,7 +19,7 @@ package trainer
 import (
 	rbacv1 "k8s.io/api/rbac/v1"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common/support"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
 )
 
 // TrainingEditClusterRole is the RHOAI trainer overlay ClusterRole for TrainJob CRUD.

@@ -20,7 +20,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	support "github.com/opendatahub-io/distributed-workloads/tests/common/support"
+	support "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
 )
 
 // CreateNotebookDeployment creates the Notebook-style runner used by the

@@ -26,9 +26,9 @@ import (
 	resourcev1 "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common"
-	. "github.com/opendatahub-io/distributed-workloads/tests/common/support"
-	trainerutils "github.com/opendatahub-io/distributed-workloads/tests/trainer/utils"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
+	trainerutils "github.com/opendatahub-io/trainer/rhoai/tests/trainer/utils"
 )
 
 func TestDraFieldsOnTrainJobReachPods(t *testing.T) {

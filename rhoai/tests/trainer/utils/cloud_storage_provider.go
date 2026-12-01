@@ -27,7 +27,7 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
-	. "github.com/opendatahub-io/distributed-workloads/tests/common/support"
+	. "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
 )
 
 const (

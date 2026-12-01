@@ -31,7 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/yaml"
 	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
-	support "github.com/opendatahub-io/distributed-workloads/tests/common/support"
+	support "github.com/opendatahub-io/trainer/rhoai/tests/common/support"
 )
 
 const (

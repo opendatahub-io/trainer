@@ -24,18 +24,6 @@ const (
 	// The environment variables hereafter can be used to change the components
 	// used for testing.
 
-	TestRayVersion                  = "TEST_RAY_VERSION"
-	TestRayImage                    = "TEST_RAY_IMAGE"
-	TestPyTorchImage                = "TEST_PYTORCH_IMAGE"
-	TestTrainingCudaPyTorch241Image = "TEST_TRAINING_CUDA_PYTORCH_241_IMAGE"
-	TestTrainingCudaPyTorch251Image = "TEST_TRAINING_CUDA_PYTORCH_251_IMAGE"
-	TestTrainingCudaPyTorch28Image  = "TEST_TRAINING_CUDA_PYTORCH_28_IMAGE"
-	TestTrainingRocmPyTorch241Image = "TEST_TRAINING_ROCM_PYTORCH_241_IMAGE"
-	TestTrainingRocmPyTorch251Image = "TEST_TRAINING_ROCM_PYTORCH_251_IMAGE"
-	TestTrainingRocmPyTorch28Image  = "TEST_TRAINING_ROCM_PYTORCH_28_IMAGE"
-
-	TestRayTrainingHubImage = "TEST_RAY_TRAINING_HUB_IMAGE"
-
 	// The testing output directory, to write output files into.
 	TestOutputDir = "TEST_OUTPUT_DIR"
 
@@ -53,18 +41,17 @@ const (
 	pipTrustedHost = "PIP_TRUSTED_HOST"
 
 	// Storage bucket credentials
-	storageDefaultEndpoint         = "AWS_DEFAULT_ENDPOINT"
-	storageDefaultRegion           = "AWS_DEFAULT_REGION"
-	storageAccessKeyId             = "AWS_ACCESS_KEY_ID"
-	storageSecretKey               = "AWS_SECRET_ACCESS_KEY"
-	storageBucketName              = "AWS_STORAGE_BUCKET"
-	storageBucketMnistDir          = "AWS_STORAGE_BUCKET_MNIST_DIR"
-	storageBucketFashionMnistDir   = "AWS_STORAGE_BUCKET_FASHION_MNIST_DIR"
-	storageBucketOsftDir           = "AWS_STORAGE_BUCKET_OSFT_DIR"
-	storageBucketSftDir            = "AWS_STORAGE_BUCKET_SFT_DIR"
-	storageBucketLoraDir           = "AWS_STORAGE_BUCKET_LORA_DIR"
-	storageBucketRayTrainingHubDir = "AWS_STORAGE_BUCKET_RAY_TRAINING_HUB_DIR"
-	storageBucketGrpoDir           = "AWS_STORAGE_BUCKET_GRPO_DIR"
+	storageDefaultEndpoint       = "AWS_DEFAULT_ENDPOINT"
+	storageDefaultRegion         = "AWS_DEFAULT_REGION"
+	storageAccessKeyId           = "AWS_ACCESS_KEY_ID"
+	storageSecretKey             = "AWS_SECRET_ACCESS_KEY"
+	storageBucketName            = "AWS_STORAGE_BUCKET"
+	storageBucketMnistDir        = "AWS_STORAGE_BUCKET_MNIST_DIR"
+	storageBucketFashionMnistDir = "AWS_STORAGE_BUCKET_FASHION_MNIST_DIR"
+	storageBucketOsftDir         = "AWS_STORAGE_BUCKET_OSFT_DIR"
+	storageBucketSftDir          = "AWS_STORAGE_BUCKET_SFT_DIR"
+	storageBucketLoraDir         = "AWS_STORAGE_BUCKET_LORA_DIR"
+	storageBucketGrpoDir         = "AWS_STORAGE_BUCKET_GRPO_DIR"
 
 	// Name of existing namespace to be used for test
 	testNamespaceNameEnvVar = "TEST_NAMESPACE_NAME"
@@ -90,71 +77,6 @@ const (
 	KindCluster       ClusterType = "KIND"
 	UndefinedCluster  ClusterType = "UNDEFINED"
 )
-
-func GetRayVersion() string {
-	return lookupEnvOrDefault(TestRayVersion, RayVersion)
-}
-
-func GetRayImage() string {
-	return lookupEnvOrDefault(TestRayImage, RayImage)
-}
-
-func GetRayROCmImage() string {
-	return lookupEnvOrDefault(TestRayImage, RayROCmImage)
-}
-
-func GetRayTorchCudaImage() string {
-	return lookupEnvOrDefault(TestRayImage, RayTorchCudaImage)
-}
-
-func GetRayTorchROCmImage() string {
-	return lookupEnvOrDefault(TestRayImage, RayTorchROCmImage)
-}
-
-func GetTrainingCudaPyTorch241Image(test Test) string {
-	return lookupTrainingImage(test, TestTrainingCudaPyTorch241Image, RelatedImageTrainingCudaPyTorch241, TrainingCudaPyTorch241Image)
-}
-
-func GetTrainingCudaPyTorch251Image(test Test) string {
-	return lookupTrainingImage(test, TestTrainingCudaPyTorch251Image, RelatedImageTrainingCudaPyTorch251, TrainingCudaPyTorch251Image)
-}
-
-func GetTrainingCudaPyTorch28Image(test Test) string {
-	return lookupTrainingImage(test, TestTrainingCudaPyTorch28Image, RelatedImageTrainingCudaPyTorch28, TrainingCudaPyTorch28Image)
-}
-
-func GetTrainingROCmPyTorch241Image(test Test) string {
-	return lookupTrainingImage(test, TestTrainingRocmPyTorch241Image, RelatedImageTrainingRocmPyTorch241, TrainingRocmPyTorch241Image)
-}
-
-func GetTrainingROCmPyTorch251Image(test Test) string {
-	return lookupTrainingImage(test, TestTrainingRocmPyTorch251Image, RelatedImageTrainingRocmPyTorch251, TrainingRocmPyTorch251Image)
-}
-
-func GetTrainingRocmPyTorch28Image(test Test) string {
-	return lookupTrainingImage(test, TestTrainingRocmPyTorch28Image, RelatedImageTrainingRocmPyTorch28, TrainingRocmPyTorch28Image)
-}
-
-// lookupTrainingImage resolves a training image using three-level priority:
-// 1. Local env var (TEST_TRAINING_*_IMAGE)
-// 2. RHOAI operator pod RELATED_IMAGE env var
-// 3. Hardcoded default
-func lookupTrainingImage(test Test, envVar, relatedImageEnvVar, defaultImage string) string {
-	test.T().Helper()
-	if v, ok := os.LookupEnv(envVar); ok {
-		return v
-	}
-	if v, ok := GetRhoaiOperatorRelatedImage(test, relatedImageEnvVar); ok {
-		test.T().Logf("Using operator RELATED_IMAGE %s: %s", relatedImageEnvVar, v)
-		return v
-	}
-	test.T().Logf("Operator RELATED_IMAGE %s not found, using default: %s", relatedImageEnvVar, defaultImage)
-	return defaultImage
-}
-
-func GetRayTrainingHubImage() string {
-	return lookupEnvOrDefault(TestRayTrainingHubImage, RayTrainingHubCudaImage)
-}
 
 func GetClusterType(t Test) ClusterType {
 	clusterType, ok := os.LookupEnv(ClusterTypeEnvVar)
@@ -237,11 +159,6 @@ func GetStorageBucketLoraDir() (string, bool) {
 func GetStorageBucketSftDir() (string, bool) {
 	storage_bucket_sft_dir, exists := os.LookupEnv(storageBucketSftDir)
 	return storage_bucket_sft_dir, exists
-}
-
-func GetStorageBucketRayTrainingHubDir() (string, bool) {
-	dir, exists := os.LookupEnv(storageBucketRayTrainingHubDir)
-	return dir, exists
 }
 
 func GetStorageBucketGrpoDir() (string, bool) {

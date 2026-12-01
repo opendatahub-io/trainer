@@ -23,51 +23,6 @@ import (
 	"github.com/onsi/gomega"
 )
 
-func TestGetRayVersion(t *testing.T) {
-
-	g := gomega.NewGomegaWithT(t)
-	// Set the environment variable.
-	os.Setenv(TestRayVersion, "1.4.5")
-
-	// Get the version.
-	version := GetRayVersion()
-
-	// Assert that the version is correct.
-
-	g.Expect(version).To(gomega.Equal("1.4.5"), "Expected version 1.4.5, but got %s", version)
-
-}
-
-func TestGetRayImage(t *testing.T) {
-
-	g := gomega.NewGomegaWithT(t)
-	// Set the environment variable.
-	os.Setenv(TestRayImage, "ray/ray:latest")
-
-	// Get the image.
-	image := GetRayImage()
-
-	// Assert that the image is correct.
-
-	g.Expect(image).To(gomega.Equal("ray/ray:latest"), "Expected image ray/ray:latest, but got %s", image)
-
-}
-
-func TestGetTrainingImage(t *testing.T) {
-
-	g := gomega.NewGomegaWithT(t)
-	// Set the environment variable.
-	os.Setenv(TestTrainingCudaPyTorch251Image, "training/training:latest")
-
-	// Get the image.
-	test := With(t)
-	image := GetTrainingCudaPyTorch251Image(test)
-	// Assert that the image is correct.
-
-	g.Expect(image).To(gomega.Equal("training/training:latest"), "Expected image training/training:latest, but got %s", image)
-
-}
-
 func TestGetClusterType(t *testing.T) {
 
 	g := gomega.NewGomegaWithT(t)
