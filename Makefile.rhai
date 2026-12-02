@@ -32,26 +32,24 @@ LAKE_TEST_IMAGES ?= ["quay.io/opendatahub/odh-trainer-operator:odh-stable","quay
 TEST_IMAGE_ENVS_FILE ?= $(PROJECT_DIR)/odh_utils/tests/test-images.env
 ARTIFACT_DIR ?= $(PROJECT_DIR)/artifacts
 UPSTREAM_JUNIT_REPORT ?= upstream-trainer-junit.xml
-DW_SOURCE_DIR ?= $(PROJECT_DIR)/.test-data/distributed-workloads
-DW_SOURCE_URL ?= https://github.com/opendatahub-io/distributed-workloads.git
-DW_SOURCE_REF ?= main
-DW_TEST_LOG ?= $(ARTIFACT_DIR)/distributed-workloads-smoke.log
-DW_JUNIT_FILE ?= $(ARTIFACT_DIR)/distributed-workloads-smoke.xml
-DW_TIER1_TEST_LOG ?= $(ARTIFACT_DIR)/distributed-workloads-tier1.log
-DW_TIER1_JUNIT_FILE ?= $(ARTIFACT_DIR)/distributed-workloads-tier1.xml
-DW_TIER2_TEST_LOG ?= $(ARTIFACT_DIR)/distributed-workloads-tier2.log
-DW_TIER2_JUNIT_FILE ?= $(ARTIFACT_DIR)/distributed-workloads-tier2.xml
-DW_TIER3_TEST_LOG ?= $(ARTIFACT_DIR)/distributed-workloads-tier3.log
-DW_TIER3_JUNIT_FILE ?= $(ARTIFACT_DIR)/distributed-workloads-tier3.xml
-DW_UPGRADE_PRE_TEST_LOG ?= $(ARTIFACT_DIR)/distributed-workloads-upgrade-pre.log
-DW_UPGRADE_PRE_JUNIT_FILE ?= $(ARTIFACT_DIR)/distributed-workloads-upgrade-pre.xml
-DW_UPGRADE_POST_TEST_LOG ?= $(ARTIFACT_DIR)/distributed-workloads-upgrade-post.log
-DW_UPGRADE_POST_JUNIT_FILE ?= $(ARTIFACT_DIR)/distributed-workloads-upgrade-post.xml
+TRAINER_E2E_DIR ?= $(PROJECT_DIR)/rhoai/tests
+TRAINER_E2E_SMOKE_TEST_LOG ?= $(ARTIFACT_DIR)/trainer-e2e-smoke.log
+TRAINER_E2E_SMOKE_JUNIT_FILE ?= $(ARTIFACT_DIR)/trainer-e2e-smoke.xml
+TRAINER_E2E_TIER1_TEST_LOG ?= $(ARTIFACT_DIR)/trainer-e2e-tier1.log
+TRAINER_E2E_TIER1_JUNIT_FILE ?= $(ARTIFACT_DIR)/trainer-e2e-tier1.xml
+TRAINER_E2E_TIER2_TEST_LOG ?= $(ARTIFACT_DIR)/trainer-e2e-tier2.log
+TRAINER_E2E_TIER2_JUNIT_FILE ?= $(ARTIFACT_DIR)/trainer-e2e-tier2.xml
+TRAINER_E2E_TIER3_TEST_LOG ?= $(ARTIFACT_DIR)/trainer-e2e-tier3.log
+TRAINER_E2E_TIER3_JUNIT_FILE ?= $(ARTIFACT_DIR)/trainer-e2e-tier3.xml
+TRAINER_E2E_UPGRADE_PRE_TEST_LOG ?= $(ARTIFACT_DIR)/trainer-e2e-upgrade-pre.log
+TRAINER_E2E_UPGRADE_PRE_JUNIT_FILE ?= $(ARTIFACT_DIR)/trainer-e2e-upgrade-pre.xml
+TRAINER_E2E_UPGRADE_POST_TEST_LOG ?= $(ARTIFACT_DIR)/trainer-e2e-upgrade-post.log
+TRAINER_E2E_UPGRADE_POST_JUNIT_FILE ?= $(ARTIFACT_DIR)/trainer-e2e-upgrade-post.xml
 RUN_UPSTREAM_E2E ?= true
-RUN_DW_SMOKE ?= true
-RUN_DW_TIER1 ?= true
-RUN_DW_TIER2 ?= true
-RUN_DW_TIER3 ?= true
+RUN_TRAINER_E2E_SMOKE ?= true
+RUN_TRAINER_E2E_TIER1 ?= true
+RUN_TRAINER_E2E_TIER2 ?= true
+RUN_TRAINER_E2E_TIER3 ?= true
 S4_NAMESPACE ?= s4
 S4_RELEASE ?= s4
 S4_SOURCE_DIR ?= $(PROJECT_DIR)/.test-data/s4
@@ -409,14 +407,10 @@ test-e2e-rhai: ginkgo ## Run the upstream Trainer RHAI E2E suite.
 		--junit-report="$(UPSTREAM_JUNIT_REPORT)" \
 		--output-dir="$(ARTIFACT_DIR)" ./test/e2e/...
 
-.PHONY: test-dw-smoke
-test-dw-smoke: ## Run the distributed-workloads Trainer smoke suite.
-	@test -d "$(DW_SOURCE_DIR)/tests/trainer" || { \
-		echo "Trainer smoke tests not found in $(DW_SOURCE_DIR)/tests/trainer"; \
-		exit 1; \
-	}
+.PHONY: test-trainer-e2e-smoke
+test-trainer-e2e-smoke: ## Run the Trainer e2e smoke suite.
 	@mkdir -p "$(ARTIFACT_DIR)"
-	cd "$(DW_SOURCE_DIR)"
+	cd "$(TRAINER_E2E_DIR)"
 	# This pipeline provisions a bare OpenShift cluster with upstream Trainer,
 	# not a full RHOAI/ODH installation. Keep these RHOAI-specific tests skipped:
 	# - TestKubeflowTrainerSmoke requires the DSCI resource and rhods-operator.
@@ -429,29 +423,25 @@ test-dw-smoke: ## Run the distributed-workloads Trainer smoke suite.
 	TEST_TIMEOUT_SHORT=5m TEST_TIMEOUT_MEDIUM=10m TEST_TIMEOUT_LONG=20m \
 	TEST_TIER=Smoke $(GOTESTSUM) \
 		--format standard-verbose \
-		--junitfile "$(DW_JUNIT_FILE)" \
+		--junitfile "$(TRAINER_E2E_SMOKE_JUNIT_FILE)" \
 		--junitfile-testsuite-name short \
 		--junitfile-testcase-classname relative \
 		--junitfile-hide-skipped-tests \
 		--junitfile-project-name=trainer \
 		-- -count=1 -timeout 20m \
 		-skip='TestKubeflowTrainerSmoke|TestDefaultClusterTrainingRuntimes' \
-		./tests/trainer/ 2>&1 | tee "$(DW_TEST_LOG)"
+		./trainer/ 2>&1 | tee "$(TRAINER_E2E_SMOKE_TEST_LOG)"
 
-.PHONY: test-dw-tier1
-test-dw-tier1: check-kubectl ## Run the distributed-workloads Trainer tier 1 suite.
-	@test -d "$(DW_SOURCE_DIR)/tests/trainer" || { \
-		echo "Trainer tier 1 tests not found in $(DW_SOURCE_DIR)/tests/trainer"; \
-		exit 1; \
-	}
+.PHONY: test-trainer-e2e-tier1
+test-trainer-e2e-tier1: check-kubectl ## Run the Trainer e2e tier 1 suite.
 	command -v oc >/dev/null 2>&1 || { \
 		echo "Error: 'oc' is required to create the Tier 1 test ServiceAccount token"; \
 		exit 1; \
 	}
 	@mkdir -p "$(ARTIFACT_DIR)"
-	cd "$(DW_SOURCE_DIR)"
+	cd "$(TRAINER_E2E_DIR)"
 	# Always use a short-lived identity created in the target cluster. Do not
-	# expose the caller's bearer token to the mutable distributed-workloads tests.
+	# expose the caller's bearer token to the mutable Trainer e2e tests.
 	notebook_service_account=trainer-e2e
 	notebook_service_account_namespace="$(APPLICATIONS_NAMESPACE)"
 	$(KUBECTL) create serviceaccount "$$notebook_service_account" \
@@ -477,26 +467,22 @@ test-dw-tier1: check-kubectl ## Run the distributed-workloads Trainer tier 1 sui
 	TEST_TIMEOUT_SHORT=5m TEST_TIMEOUT_MEDIUM=10m TEST_TIMEOUT_LONG=20m \
 	TEST_TIER=Tier1 $(GOTESTSUM) \
 		--format standard-verbose \
-		--junitfile "$(DW_TIER1_JUNIT_FILE)" \
+		--junitfile "$(TRAINER_E2E_TIER1_JUNIT_FILE)" \
 		--junitfile-testsuite-name short \
 		--junitfile-testcase-classname relative \
 		--junitfile-hide-skipped-tests \
 		--junitfile-project-name=trainer \
 		-- -count=1 -timeout 60m \
-		./tests/trainer/ 2>&1 | tee "$(DW_TIER1_TEST_LOG)"
+		./trainer/ 2>&1 | tee "$(TRAINER_E2E_TIER1_TEST_LOG)"
 
-.PHONY: test-dw-tier2
-test-dw-tier2: check-kubectl ## Run the distributed-workloads Trainer tier 2 suite.
-	@test -d "$(DW_SOURCE_DIR)/tests/trainer" || { \
-		echo "Trainer tier 2 tests not found in $(DW_SOURCE_DIR)/tests/trainer"; \
-		exit 1; \
-	}
+.PHONY: test-trainer-e2e-tier2
+test-trainer-e2e-tier2: check-kubectl ## Run the Trainer e2e tier 2 suite.
 	command -v oc >/dev/null 2>&1 || { \
 		echo "Error: 'oc' is required to create the Tier 2 test ServiceAccount token"; \
 		exit 1; \
 	}
 	@mkdir -p "$(ARTIFACT_DIR)"
-	cd "$(DW_SOURCE_DIR)"
+	cd "$(TRAINER_E2E_DIR)"
 	notebook_service_account=trainer-e2e
 	notebook_service_account_namespace="$(APPLICATIONS_NAMESPACE)"
 	$(KUBECTL) create serviceaccount "$$notebook_service_account" \
@@ -533,83 +519,73 @@ test-dw-tier2: check-kubectl ## Run the distributed-workloads Trainer tier 2 sui
 	TEST_TIMEOUT_SHORT=5m TEST_TIMEOUT_MEDIUM=10m TEST_TIMEOUT_LONG=20m \
 	TEST_TIER=Tier2 $(GOTESTSUM) \
 		--format standard-verbose \
-		--junitfile "$(DW_TIER2_JUNIT_FILE)" \
+		--junitfile "$(TRAINER_E2E_TIER2_JUNIT_FILE)" \
 		--junitfile-testsuite-name short \
 		--junitfile-testcase-classname relative \
 		--junitfile-hide-skipped-tests \
 		--junitfile-project-name=trainer \
 		-- -count=1 -timeout 60m \
-		./tests/trainer/ 2>&1 | tee "$(DW_TIER2_TEST_LOG)"
+		./trainer/ 2>&1 | tee "$(TRAINER_E2E_TIER2_TEST_LOG)"
 
-.PHONY: test-dw-tier3
-test-dw-tier3: check-kubectl ## Run the distributed-workloads Trainer tier 3 suite.
-	@test -d "$(DW_SOURCE_DIR)/tests/trainer" || { \
-		echo "Trainer tier 3 tests not found in $(DW_SOURCE_DIR)/tests/trainer"; \
-		exit 1; \
-	}
+.PHONY: test-trainer-e2e-tier3
+test-trainer-e2e-tier3: check-kubectl ## Run the Trainer e2e tier 3 suite.
 	@mkdir -p "$(ARTIFACT_DIR)"
-	cd "$(DW_SOURCE_DIR)"
+	cd "$(TRAINER_E2E_DIR)"
 	TEST_OUTPUT_DIR="$(ARTIFACT_DIR)" \
 	APPLICATIONS_NAMESPACE="$(APPLICATIONS_NAMESPACE)" \
 	TEST_TIMEOUT_SHORT=5m TEST_TIMEOUT_MEDIUM=10m TEST_TIMEOUT_LONG=20m \
 	TEST_TIER=Tier3 $(GOTESTSUM) \
 		--format standard-verbose \
-		--junitfile "$(DW_TIER3_JUNIT_FILE)" \
+		--junitfile "$(TRAINER_E2E_TIER3_JUNIT_FILE)" \
 		--junitfile-testsuite-name short \
 		--junitfile-testcase-classname relative \
 		--junitfile-hide-skipped-tests \
 		--junitfile-project-name=trainer \
 		-- -count=1 -timeout 60m \
-		./tests/trainer/ 2>&1 | tee "$(DW_TIER3_TEST_LOG)"
+		./trainer/ 2>&1 | tee "$(TRAINER_E2E_TIER3_TEST_LOG)"
 
-# Shared recipe for the distributed-workloads Trainer upgrade suites; invoked
-# by test-dw-upgrade-pre and test-dw-upgrade-post, which set the tier and the
-# output files. The operator upgrade itself happens between the two runs.
-.PHONY: run-dw-upgrade-tests
-run-dw-upgrade-tests:
-	@test -d "$(DW_SOURCE_DIR)/tests/trainer" || { \
-		echo "Trainer upgrade tests not found in $(DW_SOURCE_DIR)/tests/trainer"; \
-		exit 1; \
-	}
+# Shared recipe for the Trainer e2e upgrade suites; invoked by
+# test-trainer-e2e-upgrade-pre and test-trainer-e2e-upgrade-post, which set the
+# tier and the output files. The operator upgrade itself happens between the
+# two runs.
+.PHONY: run-trainer-e2e-upgrade-tests
+run-trainer-e2e-upgrade-tests:
 	@mkdir -p "$(ARTIFACT_DIR)"
-	cd "$(DW_SOURCE_DIR)"
+	cd "$(TRAINER_E2E_DIR)"
 	# Pre-Upgrade creates Trainer resources and stores baselines, Post-Upgrade
-	# verifies they survived the operator upgrade (see tests/trainer/README.md
-	# in the distributed-workloads repository).
+	# verifies they survived the operator upgrade (see trainer/README.md).
 	TEST_OUTPUT_DIR="$(ARTIFACT_DIR)" \
 	APPLICATIONS_NAMESPACE="$(APPLICATIONS_NAMESPACE)" \
 	TEST_TIMEOUT_SHORT=5m TEST_TIMEOUT_MEDIUM=10m TEST_TIMEOUT_LONG=20m \
-	TEST_TIER="$(DW_UPGRADE_TIER)" $(GOTESTSUM) \
+	TEST_TIER="$(TRAINER_E2E_UPGRADE_TIER)" $(GOTESTSUM) \
 		--format standard-verbose \
-		--junitfile "$(DW_UPGRADE_JUNIT_FILE)" \
+		--junitfile "$(TRAINER_E2E_UPGRADE_JUNIT_FILE)" \
 		--junitfile-testsuite-name short \
 		--junitfile-testcase-classname relative \
 		--junitfile-hide-skipped-tests \
 		--junitfile-project-name=trainer \
 		-- -count=1 -timeout 20m \
-		./tests/trainer/ 2>&1 | tee "$(DW_UPGRADE_TEST_LOG)"
-	# TestMain in the DW Trainer package can exit successfully when a test
+		./trainer/ 2>&1 | tee "$(TRAINER_E2E_UPGRADE_TEST_LOG)"
+	# TestMain in the Trainer e2e package can exit successfully when a test
 	# fails, so verify the generated JUnit report as well.
-	[[ -s "$(DW_UPGRADE_JUNIT_FILE)" ]] || { echo "No JUnit report was generated by the $(DW_UPGRADE_TIER) suite"; exit 1; }
-	junitparser verify "$(DW_UPGRADE_JUNIT_FILE)"
+	[[ -s "$(TRAINER_E2E_UPGRADE_JUNIT_FILE)" ]] || { echo "No JUnit report was generated by the $(TRAINER_E2E_UPGRADE_TIER) suite"; exit 1; }
+	junitparser verify "$(TRAINER_E2E_UPGRADE_JUNIT_FILE)"
 
-.PHONY: test-dw-upgrade-pre
-test-dw-upgrade-pre: ## Run the distributed-workloads Trainer pre-upgrade suite (creates resources and baselines).
-	$(MAKE) -f Makefile.rhai run-dw-upgrade-tests \
-		DW_SOURCE_DIR="$(DW_SOURCE_DIR)" \
+.PHONY: test-trainer-e2e-upgrade-pre
+test-trainer-e2e-upgrade-pre: ## Run the Trainer e2e pre-upgrade suite (creates resources and baselines).
+	$(MAKE) -f Makefile.rhai run-trainer-e2e-upgrade-tests \
 		ARTIFACT_DIR="$(ARTIFACT_DIR)" \
-		DW_UPGRADE_TIER=Pre-Upgrade \
-		DW_UPGRADE_TEST_LOG="$(DW_UPGRADE_PRE_TEST_LOG)" \
-		DW_UPGRADE_JUNIT_FILE="$(DW_UPGRADE_PRE_JUNIT_FILE)"
+		TRAINER_E2E_UPGRADE_TIER=Pre-Upgrade \
+		TRAINER_E2E_UPGRADE_TEST_LOG="$(TRAINER_E2E_UPGRADE_PRE_TEST_LOG)" \
+		TRAINER_E2E_UPGRADE_JUNIT_FILE="$(TRAINER_E2E_UPGRADE_PRE_JUNIT_FILE)"
 
-.PHONY: test-dw-upgrade-post
-test-dw-upgrade-post: ## Run the distributed-workloads Trainer post-upgrade suite (verifies resources survived the upgrade).
-	$(MAKE) -f Makefile.rhai run-dw-upgrade-tests \
-		DW_SOURCE_DIR="$(DW_SOURCE_DIR)" \
+.PHONY: test-trainer-e2e-upgrade-post
+test-trainer-e2e-upgrade-post: ## Run the Trainer e2e post-upgrade suite (verifies resources survived the upgrade).
+	$(MAKE) -f Makefile.rhai run-trainer-e2e-upgrade-tests \
 		ARTIFACT_DIR="$(ARTIFACT_DIR)" \
-		DW_UPGRADE_TIER=Post-Upgrade \
-		DW_UPGRADE_TEST_LOG="$(DW_UPGRADE_POST_TEST_LOG)" \
-		DW_UPGRADE_JUNIT_FILE="$(DW_UPGRADE_POST_JUNIT_FILE)"
+		TRAINER_E2E_UPGRADE_TIER=Post-Upgrade \
+		TRAINER_E2E_UPGRADE_TEST_LOG="$(TRAINER_E2E_UPGRADE_POST_TEST_LOG)" \
+		TRAINER_E2E_UPGRADE_JUNIT_FILE="$(TRAINER_E2E_UPGRADE_POST_JUNIT_FILE)"
 
 .PHONY: test-upgrade-pre-rhai
 test-upgrade-pre-rhai: ## Deploy the Lake Trainer version and run the pre-upgrade validation suite.
@@ -620,27 +596,25 @@ test-upgrade-pre-rhai: ## Deploy the Lake Trainer version and run the pre-upgrad
 	# cluster-scoped and unaffected by the operator upgrade, so it is installed
 	# once, before the upgrade.
 	$(MAKE) -f Makefile.rhai install-rhbok
-	$(MAKE) -f Makefile.rhai test-dw-upgrade-pre \
-		DW_SOURCE_DIR="$(DW_SOURCE_DIR)" \
+	$(MAKE) -f Makefile.rhai test-trainer-e2e-upgrade-pre \
 		ARTIFACT_DIR="$(ARTIFACT_DIR)" \
-		DW_UPGRADE_PRE_TEST_LOG="$(DW_UPGRADE_PRE_TEST_LOG)" \
-		DW_UPGRADE_PRE_JUNIT_FILE="$(DW_UPGRADE_PRE_JUNIT_FILE)"
+		TRAINER_E2E_UPGRADE_PRE_TEST_LOG="$(TRAINER_E2E_UPGRADE_PRE_TEST_LOG)" \
+		TRAINER_E2E_UPGRADE_PRE_JUNIT_FILE="$(TRAINER_E2E_UPGRADE_PRE_JUNIT_FILE)"
 
 .PHONY: test-upgrade-post-rhai
 test-upgrade-post-rhai: ## Upgrade Trainer to the Stream version and run the post-upgrade validation suite.
 	$(MAKE) -f Makefile.rhai deploy-trainer-operator \
 		TEST_IMAGES='$(TEST_IMAGES)'
-	$(MAKE) -f Makefile.rhai test-dw-upgrade-post \
-		DW_SOURCE_DIR="$(DW_SOURCE_DIR)" \
+	$(MAKE) -f Makefile.rhai test-trainer-e2e-upgrade-post \
 		ARTIFACT_DIR="$(ARTIFACT_DIR)" \
-		DW_UPGRADE_POST_TEST_LOG="$(DW_UPGRADE_POST_TEST_LOG)" \
-		DW_UPGRADE_POST_JUNIT_FILE="$(DW_UPGRADE_POST_JUNIT_FILE)"
+		TRAINER_E2E_UPGRADE_POST_TEST_LOG="$(TRAINER_E2E_UPGRADE_POST_TEST_LOG)" \
+		TRAINER_E2E_UPGRADE_POST_JUNIT_FILE="$(TRAINER_E2E_UPGRADE_POST_JUNIT_FILE)"
 
-.PHONY: merge-dw-upgrade-junit
-merge-dw-upgrade-junit: ## Merge the pre/post-upgrade JUnit reports into a single report.
+.PHONY: merge-trainer-e2e-upgrade-junit
+merge-trainer-e2e-upgrade-junit: ## Merge the pre/post-upgrade JUnit reports into a single report.
 	@mkdir -p "$(ARTIFACT_DIR)"
 	junit_reports=()
-	for report in "$(DW_UPGRADE_PRE_JUNIT_FILE)" "$(DW_UPGRADE_POST_JUNIT_FILE)"; do
+	for report in "$(TRAINER_E2E_UPGRADE_PRE_JUNIT_FILE)" "$(TRAINER_E2E_UPGRADE_POST_JUNIT_FILE)"; do
 		if [[ -s "$$report" ]]; then
 			junit_reports+=("$$report")
 		fi
@@ -689,77 +663,63 @@ test-integration-rhai: ## Run the complete RHOAI Trainer integration test suite.
 			|| upstream_tests_passed=false
 	fi
 
-	dw_tests_passed=true
-	if [[ ! -d "$(DW_SOURCE_DIR)/tests/trainer" ]]; then
-		if [[ -e "$(DW_SOURCE_DIR)" ]]; then
-			echo "Distributed-workloads source directory exists but does not contain Trainer tests: $(DW_SOURCE_DIR)"
-			dw_tests_passed=false
-		else
-			mkdir -p "$$(dirname "$(DW_SOURCE_DIR)")"
-			git clone --depth 1 --branch "$(DW_SOURCE_REF)" "$(DW_SOURCE_URL)" "$(DW_SOURCE_DIR)" \
-				|| dw_tests_passed=false
+	trainer_e2e_tests_passed=true
+	if [[ "$(RUN_TRAINER_E2E_SMOKE)" = true ]]; then
+		$(MAKE) -f Makefile.rhai test-trainer-e2e-smoke \
+			ARTIFACT_DIR="$(ARTIFACT_DIR)" \
+			TRAINER_E2E_SMOKE_TEST_LOG="$(TRAINER_E2E_SMOKE_TEST_LOG)" \
+			TRAINER_E2E_SMOKE_JUNIT_FILE="$(TRAINER_E2E_SMOKE_JUNIT_FILE)" \
+			|| trainer_e2e_tests_passed=false
+		# TestMain in the Trainer e2e package can exit successfully when a test
+		# fails, so verify the generated JUnit testcases as well.
+		if [[ ! -s "$(TRAINER_E2E_SMOKE_JUNIT_FILE)" ]] || ! junitparser verify "$(TRAINER_E2E_SMOKE_JUNIT_FILE)"; then
+			trainer_e2e_tests_passed=false
 		fi
 	fi
-	if [[ "$$dw_tests_passed" = true && "$(RUN_DW_SMOKE)" = true ]]; then
-		$(MAKE) -f Makefile.rhai test-dw-smoke \
-			DW_SOURCE_DIR="$(DW_SOURCE_DIR)" \
+	if [[ "$$trainer_e2e_tests_passed" = true && "$(RUN_TRAINER_E2E_TIER1)" = true ]]; then
+		$(MAKE) -f Makefile.rhai test-trainer-e2e-tier1 \
 			ARTIFACT_DIR="$(ARTIFACT_DIR)" \
-			DW_TEST_LOG="$(DW_TEST_LOG)" \
-			DW_JUNIT_FILE="$(DW_JUNIT_FILE)" \
-			|| dw_tests_passed=false
-		# TestMain in the DW Trainer package can exit successfully when a test
+			TRAINER_E2E_TIER1_TEST_LOG="$(TRAINER_E2E_TIER1_TEST_LOG)" \
+			TRAINER_E2E_TIER1_JUNIT_FILE="$(TRAINER_E2E_TIER1_JUNIT_FILE)" \
+			|| trainer_e2e_tests_passed=false
+		# TestMain in the Trainer e2e package can exit successfully when a test
 		# fails, so verify the generated JUnit testcases as well.
-		if [[ ! -s "$(DW_JUNIT_FILE)" ]] || ! junitparser verify "$(DW_JUNIT_FILE)"; then
-			dw_tests_passed=false
+		if [[ ! -s "$(TRAINER_E2E_TIER1_JUNIT_FILE)" ]] || ! junitparser verify "$(TRAINER_E2E_TIER1_JUNIT_FILE)"; then
+			trainer_e2e_tests_passed=false
 		fi
 	fi
-	if [[ "$$dw_tests_passed" = true && "$(RUN_DW_TIER1)" = true ]]; then
-		$(MAKE) -f Makefile.rhai test-dw-tier1 \
-			DW_SOURCE_DIR="$(DW_SOURCE_DIR)" \
+	if [[ "$$trainer_e2e_tests_passed" = true && "$(RUN_TRAINER_E2E_TIER2)" = true ]]; then
+		$(MAKE) -f Makefile.rhai test-trainer-e2e-tier2 \
 			ARTIFACT_DIR="$(ARTIFACT_DIR)" \
-			DW_TIER1_TEST_LOG="$(DW_TIER1_TEST_LOG)" \
-			DW_TIER1_JUNIT_FILE="$(DW_TIER1_JUNIT_FILE)" \
-			|| dw_tests_passed=false
-		# TestMain in the DW Trainer package can exit successfully when a test
+			TRAINER_E2E_TIER2_TEST_LOG="$(TRAINER_E2E_TIER2_TEST_LOG)" \
+			TRAINER_E2E_TIER2_JUNIT_FILE="$(TRAINER_E2E_TIER2_JUNIT_FILE)" \
+			|| trainer_e2e_tests_passed=false
+		# TestMain in the Trainer e2e package can exit successfully when a test
 		# fails, so verify the generated JUnit testcases as well.
-		if [[ ! -s "$(DW_TIER1_JUNIT_FILE)" ]] || ! junitparser verify "$(DW_TIER1_JUNIT_FILE)"; then
-			dw_tests_passed=false
+		if [[ ! -s "$(TRAINER_E2E_TIER2_JUNIT_FILE)" ]] || ! junitparser verify "$(TRAINER_E2E_TIER2_JUNIT_FILE)"; then
+			trainer_e2e_tests_passed=false
 		fi
 	fi
-	if [[ "$$dw_tests_passed" = true && "$(RUN_DW_TIER2)" = true ]]; then
-		$(MAKE) -f Makefile.rhai test-dw-tier2 \
-			DW_SOURCE_DIR="$(DW_SOURCE_DIR)" \
+	if [[ "$$trainer_e2e_tests_passed" = true && "$(RUN_TRAINER_E2E_TIER3)" = true ]]; then
+		$(MAKE) -f Makefile.rhai test-trainer-e2e-tier3 \
 			ARTIFACT_DIR="$(ARTIFACT_DIR)" \
-			DW_TIER2_TEST_LOG="$(DW_TIER2_TEST_LOG)" \
-			DW_TIER2_JUNIT_FILE="$(DW_TIER2_JUNIT_FILE)" \
-			|| dw_tests_passed=false
-		# TestMain in the DW Trainer package can exit successfully when a test
+			TRAINER_E2E_TIER3_TEST_LOG="$(TRAINER_E2E_TIER3_TEST_LOG)" \
+			TRAINER_E2E_TIER3_JUNIT_FILE="$(TRAINER_E2E_TIER3_JUNIT_FILE)" \
+			|| trainer_e2e_tests_passed=false
+		# TestMain in the Trainer e2e package can exit successfully when a test
 		# fails, so verify the generated JUnit testcases as well.
-		if [[ ! -s "$(DW_TIER2_JUNIT_FILE)" ]] || ! junitparser verify "$(DW_TIER2_JUNIT_FILE)"; then
-			dw_tests_passed=false
-		fi
-	fi
-	if [[ "$$dw_tests_passed" = true && "$(RUN_DW_TIER3)" = true ]]; then
-		$(MAKE) -f Makefile.rhai test-dw-tier3 \
-			DW_SOURCE_DIR="$(DW_SOURCE_DIR)" \
-			ARTIFACT_DIR="$(ARTIFACT_DIR)" \
-			DW_TIER3_TEST_LOG="$(DW_TIER3_TEST_LOG)" \
-			DW_TIER3_JUNIT_FILE="$(DW_TIER3_JUNIT_FILE)" \
-			|| dw_tests_passed=false
-		# TestMain in the DW Trainer package can exit successfully when a test
-		# fails, so verify the generated JUnit testcases as well.
-		if [[ ! -s "$(DW_TIER3_JUNIT_FILE)" ]] || ! junitparser verify "$(DW_TIER3_JUNIT_FILE)"; then
-			dw_tests_passed=false
+		if [[ ! -s "$(TRAINER_E2E_TIER3_JUNIT_FILE)" ]] || ! junitparser verify "$(TRAINER_E2E_TIER3_JUNIT_FILE)"; then
+			trainer_e2e_tests_passed=false
 		fi
 	fi
 
 	junit_reports=()
 	for report in \
 		"$(ARTIFACT_DIR)/$(UPSTREAM_JUNIT_REPORT)" \
-		"$(DW_JUNIT_FILE)" \
-		"$(DW_TIER1_JUNIT_FILE)" \
-		"$(DW_TIER2_JUNIT_FILE)" \
-		"$(DW_TIER3_JUNIT_FILE)"; do
+		"$(TRAINER_E2E_SMOKE_JUNIT_FILE)" \
+		"$(TRAINER_E2E_TIER1_JUNIT_FILE)" \
+		"$(TRAINER_E2E_TIER2_JUNIT_FILE)" \
+		"$(TRAINER_E2E_TIER3_JUNIT_FILE)"; do
 		if [[ -s "$$report" ]]; then
 			junit_reports+=("$$report")
 		fi
@@ -770,7 +730,7 @@ test-integration-rhai: ## Run the complete RHOAI Trainer integration test suite.
 	fi
 	junitparser merge "$${junit_reports[@]}" "$(JUNIT_REPORT)"
 
-	if [[ "$$upstream_tests_passed" != true || "$$dw_tests_passed" != true ]]; then
+	if [[ "$$upstream_tests_passed" != true || "$$trainer_e2e_tests_passed" != true ]]; then
 		echo "Trainer integration tests failed"
 		exit 1
 	fi
