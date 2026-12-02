@@ -1,14 +1,13 @@
 def train_pytorch():
-    import os
     import logging
+    import os
 
     import torch
-    from torch import nn
-    import torch.nn.functional as F
-
-    from torchvision import datasets, transforms
     import torch.distributed as dist
+    import torch.nn.functional as F
+    from torch import nn
     from torch.utils.data import DataLoader, DistributedSampler
+    from torchvision import datasets, transforms
 
     # Configure logger (similar to KFTO mnist.py)
     log_formatter = logging.Formatter(
@@ -61,7 +60,7 @@ def train_pytorch():
     # [4] Get the Fashion-MNIST dataset.
     # Dataset should be pre-downloaded to avoid network dependencies.
     dataset_path = os.getenv("DATASET_PATH", "./data")
-    
+
     # Load dataset (download=False assumes dataset is already present)
     dataset = datasets.FashionMNIST(
         dataset_path,
@@ -81,20 +80,23 @@ def train_pytorch():
     num_epochs = int(os.getenv("NUM_EPOCHS", "1"))
     global_rank = dist.get_rank()
     world_size = dist.get_world_size()
-    
+
     for epoch in range(num_epochs):
         # Log epoch start from ALL ranks
         num_batches = len(train_loader)
         device_type = "GPU" if torch.cuda.is_available() else "CPU"
-        logger.info(f"[{device_type}{global_rank}] Epoch {epoch} | Batchsize: {batch_size} | Steps: {num_batches} | World Size: {world_size}")
-        
+        logger.info(
+            f"[{device_type}{global_rank}] Epoch {epoch} | Batchsize: {batch_size} "
+            f"| Steps: {num_batches} | World Size: {world_size}"
+        )
+
         # Set epoch for DistributedSampler to ensure proper shuffling
         if isinstance(train_loader.sampler, DistributedSampler):
             train_loader.sampler.set_epoch(epoch)
-        
+
         epoch_loss = 0.0
         num_batches_processed = 0
-        
+
         for batch_idx, (inputs, labels) in enumerate(train_loader):
             # Attach tensors to the device.
             inputs, labels = inputs.to(device), labels.to(device)
@@ -107,26 +109,31 @@ def train_pytorch():
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
-            
+
             # Track loss for epoch summary
             epoch_loss += loss.item()
             num_batches_processed += 1
-            
+
             # Log detailed training progress from rank 0 only (to avoid log spam)
             if batch_idx % 10 == 0 and global_rank == 0:
                 logger.info(
                     "Train Epoch: {} [{}/{} ({:.0f}%)]\tLoss: {:.6f}".format(
                         epoch,
-                        batch_idx * len(inputs) * world_size,  # Adjust for distributed training
+                        batch_idx
+                        * len(inputs)
+                        * world_size,  # Adjust for distributed training
                         len(train_loader.dataset),
                         100.0 * batch_idx / num_batches,
                         loss.item(),
                     )
                 )
-        
+
         # End-of-epoch summary from ALL ranks
         avg_loss = epoch_loss / num_batches_processed
-        logger.info(f"[{device_type}{global_rank}] Epoch {epoch} completed | Avg Loss: {avg_loss:.6f} | Batches: {num_batches_processed}")
+        logger.info(
+            f"[{device_type}{global_rank}] Epoch {epoch} completed | "
+            f"Avg Loss: {avg_loss:.6f} | Batches: {num_batches_processed}"
+        )
 
     # Wait for the training to complete and destroy to PyTorch distributed process group.
     dist.barrier()

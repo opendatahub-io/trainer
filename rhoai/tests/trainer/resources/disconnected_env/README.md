@@ -386,7 +386,7 @@ ModuleNotFoundError: No module named 'kubeflow.trainer'
 
 **Cause:** Wrong kubeflow version installed or wheel not in S3.
 
-**Fix:** 
+**Fix:**
 1. Upload correct wheel to S3:
    ```bash
    mc cp kubeflow-0.3.0+rhaiv.2-py3-none-any.whl myminio/<bucket>/wheels/
@@ -528,4 +528,3 @@ Training completed successfully
 | `TEST_TIMEOUT_LONG` | Recommended | Test timeout (default 5m, set to 15m) |
 | `VERIFY_SSL` | Optional | Set to "false" for self-signed S3 certs |
 | `GPU_TYPE` | Auto | Auto-detected from test (cpu/nvidia/amd) - selects correct PyPI index |
-

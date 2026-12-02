@@ -247,4 +247,3 @@ oc get workloads -n <namespace>
 1. Add new model configs to `resources/`
 2. Add test functions following existing patterns
 3. Update this README with new test documentation
-

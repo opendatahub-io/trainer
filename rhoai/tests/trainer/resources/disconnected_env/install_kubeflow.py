@@ -9,7 +9,8 @@ Tries Red Hat PyPI index first (kubeflow is not on public PyPI),
 falls back to S3 wheel if PyPI fails.
 
 Environment variables:
-    - GPU_TYPE: Accelerator type (cpu, nvidia/cuda, amd/rocm) - determines which Red Hat PyPI index to use
+    - GPU_TYPE: Accelerator type (cpu, nvidia/cuda, amd/rocm) - determines
+      which Red Hat PyPI index to use
     - KUBEFLOW_REQUIRED_VERSION: Required version (default: 0.3.0+rhaiv.2)
 
 S3 fallback env vars:
@@ -20,16 +21,17 @@ S3 fallback env vars:
     - KUBEFLOW_WHEEL_S3_KEY (optional, default: wheels/kubeflow-0.3.0+rhaiv.2-py3-none-any.whl)
 """
 
+import os
+import re
 import subprocess
 import sys
-import os
 import warnings
-import re
 from urllib.parse import urlparse
 
 # Suppress SSL warnings for self-signed certs in disconnected environments
 try:
     import urllib3
+
     urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 except ImportError:
     pass
@@ -57,11 +59,11 @@ def redact_text(text: str) -> str:
     if not text:
         return text
     # Simple regex to find URLs
-    url_pattern = re.compile(r'https?://[^\s]+')
-    
+    url_pattern = re.compile(r"https?://[^\s]+")
+
     def replace_url(match):
         return redact_url(match.group(0))
-        
+
     return url_pattern.sub(replace_url, text)
 
 
@@ -73,7 +75,7 @@ def get_required_version():
 def get_rhai_pypi_index() -> str:
     """
     Get the appropriate Red Hat PyPI index URL based on accelerator type.
-    
+
     kubeflow package is NOT on public PyPI - only on Red Hat indexes:
     - CPU: https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6/cpu-ubi9/simple/
     - CUDA: https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6/cuda13.0-ubi9/simple/
@@ -85,7 +87,7 @@ def get_rhai_pypi_index() -> str:
 
     gpu_type = os.environ.get("GPU_TYPE", "cpu").lower()
     base = "https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6"
-    
+
     if "nvidia" in gpu_type or "cuda" in gpu_type:
         return f"{base}/cuda13.0-ubi9/simple/"
     elif "amd" in gpu_type or "rocm" in gpu_type:
@@ -99,13 +101,18 @@ def verify_kubeflow_version():
     required_version = get_required_version()
     try:
         import kubeflow
+
         installed_version = getattr(kubeflow, "__version__", "unknown")
         # Strip leading 'v' for comparison (v0.2.1 == 0.2.1)
         if installed_version.lstrip("v") == required_version.lstrip("v"):
-            print(f"Verified: kubeflow {installed_version} matches required {required_version}")
+            print(
+                f"Verified: kubeflow {installed_version} matches required {required_version}"
+            )
             return True
         else:
-            print(f"Version mismatch: installed '{installed_version}', required '{required_version}'")
+            print(
+                f"Version mismatch: installed '{installed_version}', required '{required_version}'"
+            )
             return False
     except ImportError:
         print("kubeflow module not found")
@@ -117,15 +124,21 @@ def install_from_pypi():
     required_version = get_required_version()
     rhai_index = get_rhai_pypi_index()
     safe_rhai_index = redact_url(rhai_index)
-    
+
     print(f"Installing kubeflow=={required_version} from {safe_rhai_index}")
     cmd = [
-        sys.executable, "-m", "pip", "install", "--quiet",
-        "--index-url", rhai_index,
-        "--trusted-host", "console.redhat.com",
-        f"kubeflow=={required_version}"
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--quiet",
+        "--index-url",
+        rhai_index,
+        "--trusted-host",
+        "console.redhat.com",
+        f"kubeflow=={required_version}",
     ]
-    
+
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode == 0:
         if verify_kubeflow_version():
@@ -141,29 +154,32 @@ def install_from_pypi():
 def install_from_s3():
     """Download wheel from S3 and install."""
     print("Falling back to S3 wheel...")
-    
+
     endpoint = os.environ.get("AWS_DEFAULT_ENDPOINT", "")
     access_key = os.environ.get("AWS_ACCESS_KEY_ID", "")
     secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
     bucket = os.environ.get("AWS_STORAGE_BUCKET", "")
-    
+
     if not all([endpoint, access_key, secret_key, bucket]):
         print("S3 credentials not configured, cannot fallback to S3")
         return False
-    
+
     try:
         import boto3
-        from botocore.config import Config
         import urllib3
+        from botocore.config import Config
+
         urllib3.disable_warnings()
-        
+
         config = Config(
             signature_version="s3v4",
             s3={"addressing_style": "path"},
         )
-        
-        endpoint_url = endpoint if endpoint.startswith("http") else f"https://{endpoint}"
-        
+
+        endpoint_url = (
+            endpoint if endpoint.startswith("http") else f"https://{endpoint}"
+        )
+
         s3 = boto3.client(
             "s3",
             endpoint_url=endpoint_url,
@@ -172,33 +188,32 @@ def install_from_s3():
             config=config,
             verify=False,
         )
-        
+
         # Get wheel path from env var or use default
         wheel_key = os.environ.get(
-            "KUBEFLOW_WHEEL_S3_KEY",
-            "wheels/kubeflow-0.3.0+rhaiv.2-py3-none-any.whl"
+            "KUBEFLOW_WHEEL_S3_KEY", "wheels/kubeflow-0.3.0+rhaiv.2-py3-none-any.whl"
         )
         # Preserve original wheel filename (pip requires valid wheel name)
         wheel_filename = wheel_key.split("/")[-1]
         local_path = f"/tmp/{wheel_filename}"
-        
+
         print(f"Downloading s3://{bucket}/{wheel_key} to {local_path}")
         s3.download_file(bucket, wheel_key, local_path)
-        
+
         # Install the wheel
         result = subprocess.run(
             [sys.executable, "-m", "pip", "install", "--quiet", local_path],
             capture_output=True,
-            text=True
+            text=True,
         )
-        
+
         if result.returncode == 0:
             print("Successfully installed kubeflow from S3 wheel")
             return True
-        
+
         print(f"Wheel install failed: {result.stderr}")
         return False
-        
+
     except Exception as e:
         print(f"S3 fallback failed: {e}")
         return False
@@ -208,12 +223,10 @@ def install_from_git():
     """Install kubeflow from git repo (for unreleased versions not yet on Red Hat PyPI)."""
     git_url = os.environ.get(
         "KUBEFLOW_GIT_URL",
-        "kubeflow @ git+https://github.com/opendatahub-io/kubeflow-sdk.git"
+        "kubeflow @ git+https://github.com/opendatahub-io/kubeflow-sdk.git",
     )
     print(f"Installing kubeflow from git: {redact_text(git_url)}")
-    cmd = [
-        sys.executable, "-m", "pip", "install", "--quiet", "--no-cache-dir", git_url
-    ]
+    cmd = [sys.executable, "-m", "pip", "install", "--quiet", "--no-cache-dir", git_url]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode == 0:
         print("Successfully installed kubeflow from git")
@@ -225,7 +238,10 @@ def install_from_git():
 def main():
     # If KUBEFLOW_SKIP_INSTALL is set, skip installation entirely
     if os.environ.get("KUBEFLOW_SKIP_INSTALL", "").lower() == "true":
-        print("KUBEFLOW_SKIP_INSTALL is set. Skipping SDK installation to use the version baked into the notebook image.")
+        print(
+            "KUBEFLOW_SKIP_INSTALL is set. Skipping SDK installation to use "
+            "the version baked into the notebook image."
+        )
         return 0
 
     # If KUBEFLOW_INSTALL_FROM_GIT is set, install from git (for unreleased versions)
@@ -237,15 +253,14 @@ def main():
     # Try PyPI first
     if install_from_pypi():
         return 0
-    
+
     # Fallback to S3
     if install_from_s3():
         return 0
-    
+
     print("ERROR: Could not install kubeflow from PyPI or S3")
     return 1
 
 
 if __name__ == "__main__":
     sys.exit(main())
-

@@ -37,10 +37,14 @@ def run_collectives(device_mode, hold_until_stopped=False):
                 raise RuntimeError("CUDA mode requires an available CUDA device")
             local_rank_value = os.environ.get("OMPI_COMM_WORLD_LOCAL_RANK")
             if local_rank_value is None:
-                raise RuntimeError("OMPI_COMM_WORLD_LOCAL_RANK is required in CUDA mode")
+                raise RuntimeError(
+                    "OMPI_COMM_WORLD_LOCAL_RANK is required in CUDA mode"
+                )
             local_rank = int(local_rank_value)
             if local_rank < 0 or local_rank >= torch.cuda.device_count():
-                raise RuntimeError(f"OpenMPI local rank {local_rank} has no CUDA device")
+                raise RuntimeError(
+                    f"OpenMPI local rank {local_rank} has no CUDA device"
+                )
             torch.cuda.set_device(local_rank)
             device = torch.device("cuda", local_rank)
             _tensor([0], device)
@@ -93,7 +97,9 @@ def run_collectives(device_mode, hold_until_stopped=False):
 
         operation = "scatter"
         scatter_output = _tensor([0], device)
-        scatter_input = [_tensor([10], device), _tensor([20], device)] if rank == 0 else None
+        scatter_input = (
+            [_tensor([10], device), _tensor([20], device)] if rank == 0 else None
+        )
         dist.scatter(scatter_output, scatter_list=scatter_input, src=0)
         _expect(operation, scatter_output, [float(10 * (rank + 1))], device)
 

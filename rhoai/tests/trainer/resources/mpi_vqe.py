@@ -7,7 +7,6 @@ import os
 import torch
 import torch.distributed as dist
 
-
 H2_HAMILTONIAN = (
     ("II", -1.052373245772859),
     ("IZ", 0.39793742484318045),

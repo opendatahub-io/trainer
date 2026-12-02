@@ -1,8 +1,8 @@
-import os
 import gzip
 import json
-import shutil
+import os
 import random
+import shutil
 
 MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
 MODEL_REVISION = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
@@ -53,7 +53,7 @@ def download_from_s3(dataset_dir, model_dir):
         (f"{bucket_root}/{S3_MODEL_PREFIX}", model_dir),
     ]:
         for s3_path in fs.find(s3_prefix):
-            rel = s3_path[len(s3_prefix):].lstrip("/")
+            rel = s3_path[len(s3_prefix) :].lstrip("/")
             if not rel:
                 continue
 
@@ -91,7 +91,9 @@ def download_from_hf(dataset_dir, model_dir):
         print(f"[download] Downloading {HF_DATASET_ID} from HuggingFace...")
         from datasets import load_dataset
 
-        ds = load_dataset(HF_DATASET_ID, HF_DATASET_SUBSET, revision=HF_DATASET_REVISION)
+        ds = load_dataset(
+            HF_DATASET_ID, HF_DATASET_SUBSET, revision=HF_DATASET_REVISION
+        )
         train = ds["train"]
         random.seed(42)
         indices = random.sample(range(len(train)), min(SUBSET_SIZE, len(train)))

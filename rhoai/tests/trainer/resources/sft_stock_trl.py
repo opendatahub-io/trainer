@@ -1,5 +1,5 @@
-import os
 import logging
+import os
 
 import torch
 import torch.distributed as dist
@@ -28,7 +28,9 @@ def main():
 
     logger.info(
         "Starting stock TRL SFTTrainer | WORLD_SIZE: %d, RANK: %d, LOCAL_RANK: %d",
-        world_size, global_rank, local_rank,
+        world_size,
+        global_rank,
+        local_rank,
     )
 
     logger.info("Loading model from %s", model_path)
@@ -49,11 +51,15 @@ def main():
 
     logger.info("Loading dataset from %s", dataset_path)
     dataset = load_dataset("json", data_files=dataset_path, split="train")
-    logger.info("Dataset loaded: %d samples, columns: %s", len(dataset), dataset.column_names)
+    logger.info(
+        "Dataset loaded: %d samples, columns: %s", len(dataset), dataset.column_names
+    )
 
     def format_example(ex):
         if "prompt" in ex and "completion" in ex:
-            return {"text": f"### Instruction:\n{ex['prompt']}\n\n### Response:\n{ex['completion']}"}
+            return {
+                "text": f"### Instruction:\n{ex['prompt']}\n\n### Response:\n{ex['completion']}"
+            }
         msgs = ex["messages"]
         user_msg = next(m["content"] for m in msgs if m["role"] == "user")
         asst_msg = next(m["content"] for m in msgs if m["role"] == "assistant")
