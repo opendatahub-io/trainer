@@ -1,95 +1,25 @@
 # Kubeflow Trainer (KFT) Tests
 
-This directory contains test coverage for Kubeflow Trainer V2 (https://github.com/opendatahub-io/trainer).
+This directory contains the Trainer e2e test suite. For the test module
+layout, tier/tag semantics, environment variables, and how to run the tests,
+see the [module README](../README.md).
 
-## Prerequisites
+## Test-Specific Notes
 
-Before running the tests, ensure the following components are deployed in your cluster.
-
-### Step 1: Deploy JobSet CRDs (Required First!)
-
-JobSet is a required dependency for Kubeflow Trainer v2. Install it first:
-
-```bash
-kubectl apply --server-side -f https://github.com/kubernetes-sigs/jobset/releases/download/v0.9.1/manifests.yaml
-```
-
-**Verify JobSet installation:**
-
-```bash
-# Check JobSet CRD is installed
-kubectl get crd jobsets.jobset.x-k8s.io
-
-# Check JobSet controller is running
-kubectl get deployments -n jobset-system jobset-controller-manager
-```
-
-
-### Step 2: Deploy Kubeflow Trainer Operator
-
-Now install the Trainer operator
-
-```bash
-kubectl apply --server-side -k "https://github.com/opendatahub-io/trainer.git/manifests/rhoai?ref=main"
-```
-
-**Note:** If you see errors about ClusterTrainingRuntimes on first run, simply run the command again. This is due to CRD registration timing.
-
-**Verify Trainer installation:**
-
-```bash
-# Check Trainer controller is running
-kubectl get deployments -n opendatahub kubeflow-trainer-controller-manager
-
-
-# Verify ClusterTrainingRuntimes are created (defaults + pinned th09)
-
-```bash
-kubectl get clustertrainingruntimes
-```
-
-
-## Running the Tests
-
-### Run all Trainer tests
-
-```bash
-go test ./tests/trainer/ -v
-```
-
-### Run Specific Test
-
-```bash
-go test ./tests/trainer -run TestCustomTrainingRuntimesAvailable -v
-```
-
-The TrainingHub SDK E2E tests mount their notebook inputs from ConfigMaps but
-execute them in a Kubernetes `Deployment`. They do not require the RHOAI
-Notebook component to be installed.
-
-The [MPI SDK VQE test](resources/README-mpi-vqe.md) uses two GPU nodes to
-validate cross-node MPI training through the SDK and Kueue.
-
-The secure-serving test validates the Trainer HTTPS metrics endpoint, rejecting
-unauthenticated and invalid-token requests while accepting a valid Prometheus token.
-It also validates the ServiceMonitor, certificate mount, Prometheus RBAC, and scraping:
-
-```bash
-go test ./tests/trainer -run TestTrainerSecureServing -v -timeout 15m
-```
-
-To verify that Prometheus has discovered and is successfully scraping the Trainer target:
-
-```bash
-go test ./tests/trainer -run TestTrainerPrometheusScrape -v -timeout 15m
-```
-
-The TLS profile watcher test is a Tier 3 destructive test. It changes the cluster-wide
-OpenShift APIServer profile and skips when the profile API is unavailable:
-
-```bash
-go test ./tests/trainer -run TestTrainerTLSProfileWatcher -v -timeout 30m
-```
+- The TrainingHub SDK E2E tests mount their notebook inputs from ConfigMaps
+  but execute them in a Kubernetes `Deployment`. They do not require the RHOAI
+  Notebook component to be installed.
+- The [MPI SDK VQE test](resources/README-mpi-vqe.md) uses two GPU nodes to
+  validate cross-node MPI training through the SDK and Kueue.
+- The secure-serving test (`TestTrainerSecureServing`) validates the Trainer
+  HTTPS metrics endpoint, rejecting unauthenticated and invalid-token requests
+  while accepting a valid Prometheus token. It also validates the
+  ServiceMonitor, certificate mount, Prometheus RBAC, and scraping.
+  `TestTrainerPrometheusScrape` verifies that Prometheus has discovered and is
+  successfully scraping the Trainer target.
+- The TLS profile watcher test (`TestTrainerTLSProfileWatcher`) is a Tier 3
+  destructive test: it changes the cluster-wide OpenShift APIServer profile
+  and skips when the profile API is unavailable.
 
 ## Upgrade Tests
 
@@ -97,12 +27,12 @@ Upgrade tests validate that Trainer v2 resources survive an RHOAI upgrade. They 
 
 ```bash
 # Pre-upgrade: create resources and store baselines
-TEST_TIER=Pre-Upgrade go test -v -timeout 10m ./tests/trainer/
+TEST_TIER=Pre-Upgrade go test -v -timeout 10m ./trainer/
 
 # ... perform RHOAI upgrade ...
 
 # Post-upgrade: verify resources survived and complete workloads
-TEST_TIER=Post-Upgrade go test -v -timeout 10m ./tests/trainer/
+TEST_TIER=Post-Upgrade go test -v -timeout 10m ./trainer/
 ```
 
 ### Test Coverage
@@ -129,4 +59,4 @@ Post-upgrade tests compare resource `metadata.generation` against pre-upgrade ba
 
 ## GPU Requirements
 
-> **Note:** The TrainingHub SDK tests (`TestOsftTrainingHubMultiNodeMultiGPU`, `TestLoraTrainingHubMultiNodeMultiGPU`, `TestSftTrainingHubMultiNodeMultiGPU`) require **NVIDIA Ampere or newer GPUs** (e.g. A100, H100). The training runtime image (`odh-th-torch-cuda-py312`, referenced as `DefaultTrainingHubRuntimeCUDA` in [`tests/trainer/utils/utils_runtimes.go`](utils/utils_runtimes.go)) ships with `flash-attn==2.8.3.post1`, which requires compute capability >= 8.0. These tests will not work on pre-Ampere GPUs such as T4 or V100.
+> **Note:** The TrainingHub SDK tests (`TestOsftTrainingHubMultiNodeMultiGPU`, `TestLoraTrainingHubMultiNodeMultiGPU`, `TestSftTrainingHubMultiNodeMultiGPU`) require **NVIDIA Ampere or newer GPUs** (e.g. A100, H100). The training runtime image (`odh-th-torch-cuda-py312`, referenced as `DefaultTrainingHubRuntimeCUDA` in [`utils/utils_runtimes.go`](utils/utils_runtimes.go)) ships with `flash-attn==2.8.3.post1`, which requires compute capability >= 8.0. These tests will not work on pre-Ampere GPUs such as T4 or V100.
