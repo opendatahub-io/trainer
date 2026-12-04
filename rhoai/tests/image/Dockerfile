@@ -25,9 +25,8 @@ COPY rhoai/tests/go.mod rhoai/tests/go.sum ./
 RUN go mod download && \
     go install gotest.tools/gotestsum@v1.13
 
-# Copy the test source and image entrypoint files.
+# Copy the test source and image entrypoint.
 COPY rhoai/tests/ .
-COPY rhoai/tests/image/.env-odh .env-odh
 COPY rhoai/tests/image/run-test.sh .
 
 # Command to run the tests
