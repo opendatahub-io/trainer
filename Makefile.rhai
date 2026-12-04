@@ -62,22 +62,16 @@ S4_IMAGE_TAG ?= $(patsubst v%,%,$(S4_SOURCE_REF))
 S4_S3_BUCKET ?= training-kubeflow-e2e
 JUNIT_REPORT ?= $(ARTIFACT_DIR)/junit.xml
 GOTESTSUM ?= gotestsum
-RHAI_CONTAINER_RUNTIME ?= $(if $(CONTAINER_RUNTIME),$(CONTAINER_RUNTIME),podman)
-TRAINER_TEST_IMAGE_VERSION ?= latest
-TRAINER_TEST_IMAGE ?= quay.io/opendatahub/trainer-tests:$(TRAINER_TEST_IMAGE_VERSION)
-TRAINER_TEST_IMAGE_PLATFORM ?= linux/amd64
+E2E_TEST_IMAGE_VERSION ?= latest
+E2E_TEST_IMAGE ?= quay.io/opendatahub/trainer-tests:${E2E_TEST_IMAGE_VERSION}
 
-.PHONY: build-trainer-test-image
-build-trainer-test-image: ## Build the RHOAI Trainer e2e test image.
-	$(RHAI_CONTAINER_RUNTIME) build \
-		-f rhoai/tests/image/Dockerfile \
-		--platform $(TRAINER_TEST_IMAGE_PLATFORM) \
-		-t $(TRAINER_TEST_IMAGE) \
-		.
+.PHONY: build-test-image
+build-test-image:
+	podman build -f rhoai/tests/image/Dockerfile -t ${E2E_TEST_IMAGE} .
 
-.PHONY: push-trainer-test-image
-push-trainer-test-image: ## Push the RHOAI Trainer e2e test image.
-	$(RHAI_CONTAINER_RUNTIME) push $(TRAINER_TEST_IMAGE)
+.PHONY: push-test-image
+push-test-image:
+	podman push ${E2E_TEST_IMAGE}
 
 .PHONY: check-kubectl
 check-kubectl:

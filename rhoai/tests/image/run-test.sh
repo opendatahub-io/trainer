@@ -1,12 +1,7 @@
-#!/usr/bin/env bash
-
-set -euo pipefail
-
-script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+#!/bin/bash
 
 set -o allexport
-# shellcheck disable=SC1091
-source "${script_dir}/test.env"
+source .env-odh
 set +o allexport
 
-exec gotestsum "$@"
+gotestsum "$@"
