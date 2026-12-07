@@ -62,6 +62,16 @@ S4_IMAGE_TAG ?= $(patsubst v%,%,$(S4_SOURCE_REF))
 S4_S3_BUCKET ?= training-kubeflow-e2e
 JUNIT_REPORT ?= $(ARTIFACT_DIR)/junit.xml
 GOTESTSUM ?= gotestsum
+E2E_TEST_IMAGE_VERSION ?= latest
+E2E_TEST_IMAGE ?= quay.io/opendatahub/trainer-tests:${E2E_TEST_IMAGE_VERSION}
+
+.PHONY: build-test-image
+build-test-image:
+	podman build -f rhoai/tests/image/Dockerfile -t ${E2E_TEST_IMAGE} .
+
+.PHONY: push-test-image
+push-test-image:
+	podman push ${E2E_TEST_IMAGE}
 
 .PHONY: check-kubectl
 check-kubectl:
