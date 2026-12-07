@@ -1,4 +1,4 @@
-name: Go unit tests
+name: Go unit tests - RHOAI tests
 on:
   push:
     branches:
