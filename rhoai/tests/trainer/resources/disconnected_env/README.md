@@ -287,6 +287,7 @@ export DATASET_S3_PREFIX="alpaca-cleaned-datasets"
 export AWS_STORAGE_BUCKET_OSFT_DIR="osft-data"    # OSFT test
 export AWS_STORAGE_BUCKET_LORA_DIR="lora-data"    # LoRA test
 export AWS_STORAGE_BUCKET_SFT_DIR="sft-data"      # SFT test
+export AWS_STORAGE_BUCKET_JIT_DIR="jit-data"      # JIT checkpoint test
 
 # Kubeflow wheel S3 path (default shown)
 export KUBEFLOW_WHEEL_S3_KEY="wheels/kubeflow-0.3.0+rhaiv.2-8-py3-none-any.whl"
