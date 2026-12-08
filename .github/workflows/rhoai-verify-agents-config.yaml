@@ -1,0 +1,36 @@
+name: RHOAI Verify Agents Config
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "rhoai/tests/ai/**"
+      - "rhoai/tests/.claude/**"
+      - "rhoai/tests/.cursor/**"
+      - "rhoai/tests/hack/sync_agents_config.py"
+      - "rhoai/tests/hack/verify-agents-config.sh"
+      - "rhoai/tests/Makefile"
+      - ".github/workflows/rhoai-verify-agents-config.yaml"
+  pull_request:
+    paths:
+      - "rhoai/tests/ai/**"
+      - "rhoai/tests/.claude/**"
+      - "rhoai/tests/.cursor/**"
+      - "rhoai/tests/hack/sync_agents_config.py"
+      - "rhoai/tests/hack/verify-agents-config.sh"
+      - "rhoai/tests/Makefile"
+      - ".github/workflows/rhoai-verify-agents-config.yaml"
+
+jobs:
+  verify-agents-config:
+    name: Verify AI agent config is in sync
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install uv
+        run: pip install uv==0.7.14
+      - name: Verify AI agent config is in sync
+        run: make -C rhoai/tests verify-agents-config

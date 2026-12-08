@@ -48,3 +48,12 @@ trainer-controller-manager.exe
 
 # Sphinx documentation build artifacts
 docs/_build/
+
+# rhoai/tests keeps its generated AI agent config (.claude/skills/, .claude/rules/)
+# synced from rhoai/tests/ai/ via `make -C rhoai/tests sync-agents-config`;
+# the ".claude/" rule above also matches nested directories, so re-include the
+# generated dirs while keeping local files (e.g. settings.local.json) ignored.
+!rhoai/tests/.claude/
+rhoai/tests/.claude/*
+!rhoai/tests/.claude/skills/
+!rhoai/tests/.claude/rules/
