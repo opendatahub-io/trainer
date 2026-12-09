@@ -26,6 +26,7 @@ PROJECT_DIR := $(shell dirname $(abspath $(lastword $(MAKEFILE_LIST))))
 
 # Ensure Go auto-downloads the toolchain version required by go.mod
 export GOTOOLCHAIN := auto
+
 REPO := github.com/kubeflow/trainer
 TRAINER_CHART_DIR := $(PROJECT_DIR)/charts/kubeflow-trainer
 # Year-less copyright header prepended to generated manifests (controller-gen

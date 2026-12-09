@@ -1,5 +1,5 @@
 # Use the official Go image as a base image
-FROM golang:1.26
+FROM golang:1.27
 
 ENV KUBECONFIG=/trainer/rhoai/tests/.kube/config
 
