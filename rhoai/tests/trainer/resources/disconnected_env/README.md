@@ -142,6 +142,7 @@ python3 prestage_models_datasets.py --preset rhai
 python3 prestage_models_datasets.py --preset osft   # Qwen2.5-1.5B + Table-GPT
 python3 prestage_models_datasets.py --preset sft    # Qwen2.5-1.5B + Table-GPT
 python3 prestage_models_datasets.py --preset lora   # Qwen2.5-1.5B + Unsloth 4-bit + sql-create-context
+python3 prestage_models_datasets.py --model "HuggingFaceTB/SmolLM2-135M-Instruct:jit-data/SmolLM2-135M-Instruct"   # JIT checkpoint
 
 # Pre-stage everything at once
 python3 prestage_models_datasets.py --preset all

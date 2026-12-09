@@ -313,7 +313,8 @@ func RunJitCheckpointTrainingHub(t *testing.T, algorithm string, gpus int) {
 
 	// The notebook trains, suspends and resumes the same TrainJob. Its own timeouts
 	// add up to less than this, so a slow run fails with the notebook's error.
-	err = support.PollPodLogsForStatus(test, namespace.Name, podName, containerName, support.TestTimeoutGpuProvisioning)
+	// Raised from 30 to 35 minutes: the notebook's own waits add up to about 29 minutes, plus setup.
+	err = support.PollPodLogsForStatus(test, namespace.Name, podName, containerName, support.TestTimeoutGpuProvisioning+support.TestTimeoutLong)
 	test.Expect(err).ShouldNot(HaveOccurred(), "Deployment runner execution reported FAILURE")
 
 	var tail int64 = 2000
