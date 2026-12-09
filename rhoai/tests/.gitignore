@@ -1,0 +1,8 @@
+# Generated AI agent config (.claude/skills/, .claude/rules/) is synced from
+# ai/ via `make sync-agents-config`. The root ".claude/" rule also matches
+# nested directories, so re-include the generated dirs here while keeping
+# local files (e.g. settings.local.json) ignored.
+!/.claude/
+/.claude/*
+!/.claude/skills/
+!/.claude/rules/
