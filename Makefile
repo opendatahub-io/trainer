@@ -139,6 +139,12 @@ uv: ## Install uv if it is not already installed.
 		echo "uv has been installed."; \
 	}
 
+# RHAI manifest lint profiles (module operator and its deployed operand
+# roots), linted by the shared engine in hack/lint-manifests.sh. The
+# aggregate target is lint-manifests-rhoai; the lint-manifests target
+# above stays the upstream manifests/chart lane.
+include hack/lint-manifests.mk
+
 .PHONY: lint-manifests
 lint-manifests: kube-linter ## Run kube-linter on manifests and helm charts.
 	$(KUBE_LINTER) lint manifests/base --config .kube-linter.yaml
