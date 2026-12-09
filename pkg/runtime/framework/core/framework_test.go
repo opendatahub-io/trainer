@@ -32,8 +32,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	apiruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	utilfeature "k8s.io/apiserver/pkg/util/feature"
 	batchv1ac "k8s.io/client-go/applyconfigurations/batch/v1"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	featuregatetesting "k8s.io/component-base/featuregate/testing"
 	"k8s.io/klog/v2/ktesting"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -49,6 +51,7 @@ import (
 	trainer "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
 	"github.com/kubeflow/trainer/v2/pkg/apply"
 	"github.com/kubeflow/trainer/v2/pkg/constants"
+	"github.com/kubeflow/trainer/v2/pkg/features"
 	"github.com/kubeflow/trainer/v2/pkg/runtime"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework"
 	fwkplugins "github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins"
@@ -60,6 +63,7 @@ import (
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/mpi"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/plainml"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/torch"
+	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/trainjobstatus"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/volcano"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/xgboost"
 	index "github.com/kubeflow/trainer/v2/pkg/runtime/indexer"
@@ -83,15 +87,16 @@ func TestNew(t *testing.T) {
 			wantFramework: &Framework{
 				registry: fwkplugins.NewRegistry(),
 				plugins: map[string]framework.Plugin{
-					coscheduling.Name: &coscheduling.CoScheduling{},
-					flux.Name:         &flux.Flux{},
-					volcano.Name:      &volcano.Volcano{},
-					mpi.Name:          &mpi.MPI{},
-					plainml.Name:      &plainml.PlainML{},
-					torch.Name:        &torch.Torch{},
-					jobset.Name:       &jobset.JobSet{},
-					jax.Name:          &jax.Jax{},
-					xgboost.Name:      &xgboost.XGBoost{},
+					coscheduling.Name:   &coscheduling.CoScheduling{},
+					flux.Name:           &flux.Flux{},
+					volcano.Name:        &volcano.Volcano{},
+					mpi.Name:            &mpi.MPI{},
+					plainml.Name:        &plainml.PlainML{},
+					torch.Name:          &torch.Torch{},
+					jobset.Name:         &jobset.JobSet{},
+					jax.Name:            &jax.Jax{},
+					trainjobstatus.Name: &trainjobstatus.Status{},
+					xgboost.Name:        &xgboost.XGBoost{},
 				},
 				enforceMLPlugins: []framework.EnforceMLPolicyPlugin{
 					&flux.Flux{},
@@ -104,6 +109,9 @@ func TestNew(t *testing.T) {
 				enforcePodGroupPolicyPlugins: []framework.EnforcePodGroupPolicyPlugin{
 					&coscheduling.CoScheduling{},
 					&volcano.Volcano{},
+				},
+				enforcePodSpecPlugins: []framework.EnforcePodSpecPlugin{
+					&trainjobstatus.Status{},
 				},
 				customValidationPlugins: []framework.CustomValidationPlugin{
 					&flux.Flux{},
@@ -130,6 +138,7 @@ func TestNew(t *testing.T) {
 					&volcano.Volcano{},
 					&jobset.JobSet{},
 					&mpi.MPI{},
+					&trainjobstatus.Status{},
 				},
 				componentDeleterPlugins: []framework.ComponentDeleterPlugin{
 					&volcano.Volcano{},
@@ -154,7 +163,7 @@ func TestNew(t *testing.T) {
 	}
 	cmpOpts := []cmp.Option{
 		cmp.AllowUnexported(Framework{}),
-		cmpopts.IgnoreUnexported(coscheduling.CoScheduling{}, flux.Flux{}, volcano.Volcano{}, mpi.MPI{}, plainml.PlainML{}, torch.Torch{}, jobset.JobSet{}, xgboost.XGBoost{}),
+		cmpopts.IgnoreUnexported(coscheduling.CoScheduling{}, flux.Flux{}, volcano.Volcano{}, mpi.MPI{}, plainml.PlainML{}, torch.Torch{}, trainjobstatus.Status{}, jobset.JobSet{}, xgboost.XGBoost{}),
 		cmpopts.IgnoreFields(flux.Flux{}, "client", "scheme"),
 		cmpopts.IgnoreFields(coscheduling.CoScheduling{}, "client"),
 		cmpopts.IgnoreFields(volcano.Volcano{}, "client"),
@@ -548,6 +557,8 @@ func nodeContainerRequests(cpu, memory string) *corev1ac.ResourceRequirementsApp
 }
 
 func TestRunComponentBuilderPlugins(t *testing.T) {
+	const testCACert = "test-ca-cert-data"
+
 	cases := map[string]struct {
 		registry        fwkplugins.Registry
 		runtimeInfo     *runtime.Info
@@ -2305,9 +2316,7 @@ test-job-node-0-1.test-job slots=1
 		"an empty registry": {},
 	}
 	cmpOpts := []cmp.Option{
-		cmpopts.SortSlices(func(a, b apiruntime.Object) bool {
-			return a.GetObjectKind().GroupVersionKind().String() < b.GetObjectKind().GroupVersionKind().String()
-		}),
+		cmpopts.SortSlices(testingutil.CompareObjectsByGVKAndName),
 		cmp.Comparer(testingutil.MPISecretDataComparer),
 	}
 	for name, tc := range cases {
@@ -2315,10 +2324,11 @@ test-job-node-0-1.test-job slots=1
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 
-			clientBuilder := testingutil.NewClientBuilder()
+			clientBuilder := testingutil.NewClientBuilder().
+				WithObjects(testingutil.MakeWebhookCertSecret(testCACert))
 			c := clientBuilder.Build()
 
-			fwk, err := New(ctx, c, tc.registry, testingutil.AsIndex(clientBuilder), nil)
+			fwk, err := New(ctx, c, tc.registry, testingutil.AsIndex(clientBuilder), testingutil.DefaultTestConfiguration())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2370,7 +2380,14 @@ test-job-node-0-1.test-job slots=1
 				t.Errorf("Pipeline built unrecognizable objects: %v", err)
 			}
 
-			if diff := cmp.Diff(tc.wantObjs, resultObjs, cmpOpts...); len(diff) != 0 {
+			wantObjs := tc.wantObjs
+			if tc.wantError == nil && len(tc.registry) > 0 && tc.runtimeInfo != nil && tc.trainJob != nil {
+				wantObjs = append(
+					append([]apiruntime.Object(nil), wantObjs...),
+					testingutil.MakeTrainJobStatusConfigMap(tc.trainJob.Namespace, tc.trainJob.Name, string(tc.trainJob.UID), testCACert),
+				)
+			}
+			if diff := cmp.Diff(wantObjs, resultObjs, cmpOpts...); len(diff) != 0 {
 				t.Errorf("Unexpected objects (-want,+got):\n%s", diff)
 			}
 		})
@@ -2862,6 +2879,83 @@ func TestRunPreComponentBuilderPlugins(t *testing.T) {
 			}
 			if diff := cmp.Diff(tc.wantRuntimeInfo, tc.runtimeInfo, testingutil.PodSetEndpointsCmpOpts); len(diff) != 0 {
 				t.Errorf("Unexpected runtimeInfo (-want,+got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestRunEnforceSchedulingPlugins(t *testing.T) {
+	// Do not use t.Parallel() — SetFeatureGateDuringTest mutates global state.
+	featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, features.TrainJobWorkloadAwareScheduling, true)
+	cases := map[string]struct {
+		registry        fwkplugins.Registry
+		runtimeInfo     *runtime.Info
+		trainJob        *trainer.TrainJob
+		wantRuntimeInfo *runtime.Info
+	}{
+		"WorkloadAwareScheduling plugin is applied to runtime.Info": {
+			registry: fwkplugins.NewRegistry(),
+			runtimeInfo: &runtime.Info{
+				RuntimePolicy: runtime.RuntimePolicy{
+					Scheduling: &trainer.TrainingRuntimeScheduling{},
+				},
+				TemplateSpec: runtime.TemplateSpec{
+					PodSets: []runtime.PodSet{{Name: constants.Node, Count: ptr.To[int32](1)}},
+				},
+			},
+			trainJob: &trainer.TrainJob{ObjectMeta: metav1.ObjectMeta{Name: "test-job", Namespace: metav1.NamespaceDefault, UID: "uid"}},
+			wantRuntimeInfo: &runtime.Info{
+				RuntimePolicy: runtime.RuntimePolicy{
+					Scheduling: &trainer.TrainingRuntimeScheduling{},
+				},
+				TemplateSpec: runtime.TemplateSpec{
+					PodSets: []runtime.PodSet{{
+						Name:            constants.Node,
+						Count:           ptr.To[int32](1),
+						SchedulingGroup: corev1ac.PodSchedulingGroup().WithPodGroupName("test-job-e2577dd78b-b6ff97ef4e"),
+					}},
+				},
+			},
+		},
+		"an empty registry": {
+			runtimeInfo: &runtime.Info{
+				RuntimePolicy: runtime.RuntimePolicy{
+					Scheduling: &trainer.TrainingRuntimeScheduling{},
+				},
+				TemplateSpec: runtime.TemplateSpec{
+					PodSets: []runtime.PodSet{{Name: constants.Node, Count: ptr.To[int32](1)}},
+				},
+			},
+			trainJob: &trainer.TrainJob{ObjectMeta: metav1.ObjectMeta{Name: "test-job", Namespace: metav1.NamespaceDefault, UID: "uid"}},
+			wantRuntimeInfo: &runtime.Info{
+				RuntimePolicy: runtime.RuntimePolicy{
+					Scheduling: &trainer.TrainingRuntimeScheduling{},
+				},
+				TemplateSpec: runtime.TemplateSpec{
+					PodSets: []runtime.PodSet{{Name: constants.Node, Count: ptr.To[int32](1)}},
+				},
+			},
+		},
+		"runtime.Info is nil": {
+			registry: fwkplugins.NewRegistry(),
+			trainJob: &trainer.TrainJob{ObjectMeta: metav1.ObjectMeta{Name: "test-job", Namespace: metav1.NamespaceDefault, UID: "uid"}},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			clientBuilder := testingutil.WithWorkloadRESTMapping(testingutil.NewClientBuilder())
+
+			fwk, err := New(ctx, clientBuilder.Build(), tc.registry, testingutil.AsIndex(clientBuilder), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = fwk.RunEnforceSchedulingPlugins(tc.runtimeInfo, tc.trainJob); err != nil {
+				t.Fatalf("Unexpected error: %v", err)
+			}
+			if diff := cmp.Diff(tc.wantRuntimeInfo, tc.runtimeInfo); len(diff) != 0 {
+				t.Errorf("Unexpected runtime.Info (-want,+got): %s", diff)
 			}
 		})
 	}

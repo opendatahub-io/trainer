@@ -313,8 +313,8 @@ var _ = ginkgo.PDescribe("OptimizationJob Controller", ginkgo.Ordered, func() {
 			for _, env := range childJob.Spec.Trainer.Env {
 				envMap[env.Name] = env.Value
 			}
-			gomega.Expect(envMap[fmt.Sprintf("%slr", constants.EnvVarPrefix)]).Should(gomega.Equal("0.01"))
-			gomega.Expect(envMap[fmt.Sprintf("%sbatch_size", constants.EnvVarPrefix)]).Should(gomega.Equal("32"))
+			gomega.Expect(envMap[constants.EnvVarPrefix+"LR"]).Should(gomega.Equal("0.01"))
+			gomega.Expect(envMap[constants.EnvVarPrefix+"BATCH_SIZE"]).Should(gomega.Equal("32"))
 		})
 	})
 
@@ -491,7 +491,7 @@ var _ = ginkgo.PDescribe("OptimizationJob Controller", ginkgo.Ordered, func() {
 		})
 
 		ginkgo.It("Should mark OptimizationJob as Failed when SearchAlgorithm is unsupported", func() {
-			optJob := newTestOptimizationJob(ns.Name, "test-unsupported-algo", 2, 1)
+			optJob := newTestOptimizationJob(ns.Name, "test-unsupp-algo", 2, 1)
 			optJob.Spec.SearchAlgorithm = &trainer.SearchAlgorithm{
 				Grid: &trainer.GridAlgorithm{},
 			}
@@ -531,7 +531,7 @@ var _ = ginkgo.PDescribe("OptimizationJob Controller", ginkgo.Ordered, func() {
 		ginkgo.It("Should retry on transient suggestion service errors without failing prematurely", func() {
 			mockClient.SetError(fmt.Errorf("simulated transient gRPC failure"))
 
-			optJob := newTestOptimizationJob(ns.Name, "test-transient-error", 1, 1)
+			optJob := newTestOptimizationJob(ns.Name, "test-transient-err", 1, 1)
 
 			ginkgo.By("Creating OptimizationJob")
 			gomega.Expect(k8sClient.Create(ctx, optJob)).Should(gomega.Succeed())
