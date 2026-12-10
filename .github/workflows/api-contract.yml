@@ -66,5 +66,10 @@ jobs:
       # CRD manifests deliberately not checked:
       # charts/kubeflow-trainer/templates/crd/*.yaml: Helm template copies
       # of the manifests/base CRDs.
-      crd-exclude-globs: charts/kubeflow-trainer/templates/crd/*.yaml
+      # .github/pr-build-simulation/*.yaml: minimal Kind stubs (schema type
+      # object) for the PR build validation workflow, mirroring the CRD
+      # stubs in test/e2e; not API contracts.
+      crd-exclude-globs: >-
+        charts/kubeflow-trainer/templates/crd/*.yaml
+        .github/pr-build-simulation/*.yaml
       mode: enforce

@@ -1,0 +1,24 @@
+# Minimal ImageStream CRD stub for the PR build validation Kind cluster.
+# Mirrors test/utils/utils.go InstallImageStreamCRD so the operator can apply
+# its imagestreams on vanilla Kind. Sim-only: never rendered by kustomize
+# validation and never shipped, because this directory is outside manifests/.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: imagestreams.image.openshift.io
+spec:
+  group: image.openshift.io
+  names:
+    kind: ImageStream
+    listKind: ImageStreamList
+    plural: imagestreams
+    singular: imagestream
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        x-kubernetes-preserve-unknown-fields: true
