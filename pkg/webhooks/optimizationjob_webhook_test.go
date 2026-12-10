@@ -21,11 +21,13 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	utilfeature "k8s.io/apiserver/pkg/util/feature"
 	featuregatetesting "k8s.io/component-base/featuregate/testing"
 	"k8s.io/klog/v2/ktesting"
 
+	trainer "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
 	"github.com/kubeflow/trainer/v2/pkg/features"
 	testingutil "github.com/kubeflow/trainer/v2/pkg/util/testing"
 )
@@ -51,11 +53,45 @@ func TestOptimizationJobValidateCreate(t *testing.T) {
 			featuregatetesting.SetFeatureGatesDuringTest(t, utilfeature.DefaultFeatureGate, tc.featureGates)
 			_, ctx := ktesting.NewTestContext(t)
 
-			validator := &OptimizationJobValidator{}
+			k8sClient := testingutil.NewClientBuilder().WithObjects(
+				testingutil.MakeClusterTrainingRuntimeWrapper("runtime").Obj(),
+			).Build()
+			validator := &OptimizationJobValidator{client: k8sClient}
 			_, err := validator.ValidateCreate(ctx, testingutil.MakeOptimizationJobWrapper("default", "test").Obj())
 			if diff := cmp.Diff(tc.wantError.ToAggregate(), err, cmpopts.IgnoreFields(field.Error{}, "Detail")); len(diff) != 0 {
 				t.Errorf("Unexpected error from ValidateCreate (-want, +got): %s", diff)
 			}
 		})
+	}
+}
+
+func TestOptimizationJobValidateCreateChecksTemplateSecretAccess(t *testing.T) {
+	featuregatetesting.SetFeatureGatesDuringTest(t, utilfeature.DefaultFeatureGate, featuregatetesting.FeatureOverrides{
+		features.TrainJobStatus:  true,
+		features.OptimizationJob: true,
+	})
+	k8sClient := testingutil.NewClientBuilder().WithObjects(
+		testingutil.MakeClusterTrainingRuntimeWrapper("runtime").Obj(),
+	).Build()
+	reviewer := &fakeSecretAccessReviewer{allowed: map[string]bool{"trial-secret": false}}
+	validator := &OptimizationJobValidator{
+		client:               k8sClient,
+		secretAccessReviewer: reviewer,
+	}
+	obj := testingutil.MakeOptimizationJobWrapper("team-a", "test").Obj()
+	obj.Spec.TrainJobTemplate.Spec.Trainer = &trainer.Trainer{Env: []corev1.EnvVar{{
+		Name: "TOKEN",
+		ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: "trial-secret"},
+			Key:                  "token",
+		}},
+	}}}
+
+	_, err := validator.ValidateCreate(admissionContext("alice"), obj)
+	if err == nil {
+		t.Fatal("expected Secret access denial")
+	}
+	if len(reviewer.reviewed) != 1 || reviewer.reviewed[0] != "trial-secret" {
+		t.Fatalf("expected trial-secret to be reviewed, got %v", reviewer.reviewed)
 	}
 }
