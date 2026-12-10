@@ -1,0 +1,23 @@
+# Minimal JobSet CRD stub for the PR build validation Kind cluster.
+# Mirrors the stub installJobSetCRD builds in test/e2e/e2e_suite_test.go
+# (jobsets.jobset.x-k8s.io, v1alpha2, schema type object) so the operand's
+# watches do not error on a cluster without the JobSet operator. Sim-only.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: jobsets.jobset.x-k8s.io
+spec:
+  group: jobset.x-k8s.io
+  names:
+    kind: JobSet
+    plural: jobsets
+    singular: jobset
+  scope: Namespaced
+  versions:
+  - name: v1alpha2
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        x-kubernetes-preserve-unknown-fields: true

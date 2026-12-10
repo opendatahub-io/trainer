@@ -1,0 +1,676 @@
+# PR Build Validation for the two Konflux-built images.
+#
+# Scope (from .tekton/*pull-request.yaml, the only source of truth for what
+# Konflux builds from a PR):
+#   1. quay.io/opendatahub/trainer          cmd/trainer-controller-manager/Dockerfile.odh
+#   2. quay.io/opendatahub/odh-trainer-operator  rhoai/operator/Dockerfile
+# Both PipelineRuns use path-context "." and the shared odh-konflux-central
+# pipeline, which defaults to linux/x86_64, hermetic=false, and no
+# prefetch-input — so there is no hermetic preflight here, and no build-arg
+# variants. The upstream build-and-push-images.yaml is gated to
+# github.repository == 'kubeflow/trainer', so on this fork nothing else builds
+# these images on a PR.
+#
+# Make "Build Validation Summary" the only required status check. Every other
+# job is skipped when out of scope or when a dependency fails, and GitHub
+# counts a skipped job as passing.
+
+name: PR Build Validation
+
+on:
+  pull_request:
+    branches: [main, release-*]
+    # `edited` also fires when the base branch changes. Retargeting a PR
+    # changes the diff, so the gate must rerun; title/body edits rerun it too,
+    # which is the safe trade-off.
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+concurrency:
+  # A new push supersedes the old run.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+
+permissions:
+  contents: read
+
+env:
+  TRAINER_IMAGE: trainer:pr-sim
+  OPERATOR_IMAGE: odh-trainer-operator:pr-sim
+  # Tool pins. SIM_ prefixed so they cannot shadow the Makefile variables in
+  # rhoai/operator (KUSTOMIZE_VERSION etc.), which use ?= and would silently
+  # switch to a different install path if exported.
+  SIM_KUSTOMIZE_VERSION: v5.8.3
+  SIM_KUSTOMIZE_SHA256: cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
+  SIM_KUBECONFORM_VERSION: v0.8.0
+  SIM_KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+  SIM_KIND_VERSION: v0.32.0
+  SIM_KIND_SHA256: 50030de23cf40a18505f20426f6a8506bedf13c6e509244bd1fa9463721b0f54
+
+jobs:
+  check-relevant-changes:
+    name: Check Relevant Changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      relevant: ${{ steps.decide.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Evaluate path relevance
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          # Both PipelineRuns declare path-context ".", so the build context
+          # is the whole repository and every PR changes a build input. The
+          # gate is kept (rather than dropped) so the summary can distinguish
+          # "out of scope" from "never ran" and workflow_dispatch is handled.
+          CONTEXT='.'
+          CONTEXT="${CONTEXT#./}"
+          RELEVANT='^\.tekton/|(^|/)(Dockerfile|Containerfile)(\..*)?$|(^|/)\.dockerignore$|(^|/)(go\.mod|go\.sum)$|rhoai/|^manifests/|^\.github/workflows/rhoai-pr-build-validation\.yml$'
+          if [ -z "$CONTEXT" ] || [ -z "$RELEVANT" ]; then
+            echo "❌ CONTEXT and RELEVANT must be set" >&2
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            # workflow_dispatch carries no pull_request payload; a manual run
+            # must always validate.
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # NUL-delimited so a path with a space or newline cannot split into
+          # two records and match by accident. Capture before matching: a
+          # grep that exits at its first hit would SIGPIPE the diff and, under
+          # pipefail, read as "no relevant change".
+          changed_file=$(mktemp)
+          trap 'rm -f "$changed_file"' EXIT
+          git diff --no-renames --name-only -z "origin/${BASE_REF}...HEAD" > "$changed_file" || exit 1
+          relevant=false
+          if [ "$CONTEXT" = "." ]; then
+            relevant=true
+          else
+            status=0
+            grep -zFq -- "${CONTEXT}/" "$changed_file" || status=$?
+            if [ "$status" -eq 1 ]; then
+              status=0
+              grep -Ezq -- "$RELEVANT" "$changed_file" || status=$?
+            fi
+            case "$status" in
+              0) relevant=true ;;
+              1) relevant=false ;;
+              *) echo "❌ relevance check failed (grep status $status)" >&2; exit 1 ;;
+            esac
+          fi
+          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
+
+  static-validation:
+    name: Static Validation Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    needs: check-relevant-changes
+    if: needs.check-relevant-changes.outputs.relevant == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The builder stage of both Konflux Dockerfiles is
+      # registry.access.redhat.com/ubi9/go-toolset:1.26 — install that major
+      # version, not whatever go.mod asks for, so a go.mod requiring a newer
+      # toolchain fails here instead of downloading one Konflux does not have.
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.26"
+
+      # Checks live in rhoai/scripts/validate-build.sh so local runs and CI execute
+      # the same code; each step calls one subcommand to keep failure
+      # granularity in the PR check UI.
+      - name: Validate Go modules
+        run: rhoai/scripts/validate-build.sh modules
+
+      - name: Validate FIPS build flags
+        run: rhoai/scripts/validate-build.sh fips
+
+      - name: Validate manifest path contract
+        run: rhoai/scripts/validate-build.sh paths
+
+  manifest-validation:
+    name: Validate Manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    needs: check-relevant-changes
+    if: needs.check-relevant-changes.outputs.relevant == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kustomize
+        run: |
+          set -euo pipefail
+          url="https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${SIM_KUSTOMIZE_VERSION}/kustomize_${SIM_KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o /tmp/kustomize.tar.gz "$url"
+          printf '%s  %s\n' "$SIM_KUSTOMIZE_SHA256" /tmp/kustomize.tar.gz | sha256sum --check --strict
+          tar -xzf /tmp/kustomize.tar.gz -C /tmp
+          sudo mv /tmp/kustomize /usr/local/bin/kustomize
+          kustomize version
+
+      # Renders the four sets, each applied as a unit in production:
+      #  - rhoai/operator/config/default: what opendatahub-operator consumes
+      #    (manifests-config.yaml sourcePath for component "trainer")
+      #  - manifests/rhoai: the overlay this repo's operator renders at
+      #    runtime (internal/controller defaultOverlay = "rhoai")
+      #  - rhoai/operator/manifests/{runtimes,imagestreams}: the CR sets the
+      #    operator applies from /opt/*-template
+      # RENDER_DIR keeps the files for the kubeconform and imagestream steps
+      # below; the script itself owns the rendering and contract checks.
+      - name: Render and validate kustomize sets
+        env:
+          RENDER_DIR: /tmp/rendered
+        run: rhoai/scripts/validate-build.sh manifests
+
+      - name: Install kubeconform
+        run: |
+          set -euo pipefail
+          url="https://github.com/yannh/kubeconform/releases/download/${SIM_KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL -o /tmp/kubeconform.tar.gz "$url"
+          printf '%s  %s\n' "$SIM_KUBECONFORM_SHA256" /tmp/kubeconform.tar.gz | sha256sum --check --strict
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp
+          /tmp/kubeconform -v
+
+      - name: kubeconform schema validation (typo guard)
+        run: |
+          set -euo pipefail
+          for f in /tmp/rendered/operator-default.yaml /tmp/rendered/operand-rhoai.yaml \
+                   /tmp/rendered/runtimes.yaml /tmp/rendered/imagestreams.yaml; do
+            set +e
+            /tmp/kubeconform -strict -ignore-missing-schemas -verbose \
+              -kubernetes-version 1.34.0 -output json "$f" > /tmp/kc.json 2> /tmp/kc.err
+            status=$?
+            set -e
+            # Any non-zero exit is a failure: invalid or errored resources, but
+            # also a malformed input or a crashed binary. Never key off the JSON
+            # alone — a partial report can omit both status strings.
+            if [ "$status" -ne 0 ]; then
+              cat /tmp/kc.err /tmp/kc.json >&2
+              echo "❌ kubeconform failed on $f (exit $status)"; exit 1
+            fi
+            if [ ! -s /tmp/kc.json ]; then
+              cat /tmp/kc.err >&2
+              echo "❌ kubeconform produced no report for $f"; exit 1
+            fi
+            # -verbose records statusSkipped for resources without a schema.
+            # CRD-backed kinds are allowed to skip, but a skipped Kubernetes
+            # built-in is how a misspelled kind (Deploymnet) silently passes.
+            BAD=$(jq -r '
+              .resources[] | select(.status=="statusSkipped")
+              | select((.version == "apiextensions.k8s.io/v1" and .kind == "CustomResourceDefinition") | not)
+              | . as $r
+              | (if ($r.version|contains("/")) then ($r.version|split("/")[0]) else "" end) as $g
+              | select($g=="" or ($g|endswith(".k8s.io")) or ($g|IN("apps","batch","policy","autoscaling","extensions")))
+              | "  \($r.kind) (\($r.version))"' /tmp/kc.json)
+            if [ -n "$BAD" ]; then
+              echo "❌ built-in kind(s) skipped in $f — likely an apiVersion/kind typo:"; echo "$BAD"; exit 1
+            fi
+            echo "✅ kubeconform passed on $f"
+          done
+
+      - name: Validate duplicate env vars
+        run: |
+          set -euo pipefail
+          python3 rhoai/scripts/manifest_contract.py dup-env \
+            /tmp/rendered/operator-default.yaml /tmp/rendered/operand-rhoai.yaml
+
+      - name: Validate RBAC identity
+        run: |
+          set -euo pipefail
+          # Each set is applied as a unit, so each must self-resolve. Running
+          # them as one union would hide a binding that only resolves because
+          # the other set happens to define the ServiceAccount.
+          python3 rhoai/scripts/manifest_contract.py rbac-identity /tmp/rendered/operator-default.yaml
+          python3 rhoai/scripts/manifest_contract.py rbac-identity /tmp/rendered/operand-rhoai.yaml
+
+      - name: Validate imagestream references resolve
+        run: |
+          set -euo pipefail
+          # RHOAIENG-98567: an ImageStream tag whose image does not exist in
+          # the registry fails ImportSuccess with NotFound on every cluster.
+          # Two resolvers, pass if either confirms the tag exists: quay.io
+          # serves error codes to anonymous API requests from GitHub runner
+          # IPs (401 on /api/v1, 404 on v2 manifest GETs) that do not
+          # reflect the tag's existence, so a single resolver is not
+          # trustworthy there. A false pass would require a resolver to
+          # return a manifest for a tag that does not exist.
+          refs=$(python3 rhoai/scripts/manifest_contract.py imagestream-refs /tmp/rendered/imagestreams.yaml)
+          echo "$refs"
+          issues=0
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            repo="${ref%%:*}"
+            tag="${ref##*:}"
+            resolved=""
+            # Resolver 1: the docker client's own auth dance.
+            if docker manifest inspect "${ref}" > /dev/null 2>&1; then
+              resolved=docker
+            fi
+            # Resolver 2: registry v2 anonymous token flow (the path kubelet
+            # uses); 200 means the manifest exists.
+            if [ -z "$resolved" ]; then
+              code=""
+              for attempt in 1 2 3; do
+                token=$(curl -fsSL --max-time 30 \
+                  "https://quay.io/v2/auth?service=quay.io&scope=repository:${repo}:pull" \
+                  | jq -r '.token // empty') || token=""
+                if [ -n "$token" ]; then
+                  code=$(curl -sSL -o /dev/null -w "%{http_code}" --max-time 30 \
+                    -H "Authorization: Bearer ${token}" \
+                    -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+                    "https://quay.io/v2/${repo}/manifests/${tag}") || code=""
+                fi
+                [ "$code" = "200" ] && break
+                sleep $((attempt * 5))
+              done
+              if [ "$code" = "200" ]; then
+                resolved=registry-v2
+              fi
+            fi
+            if [ -z "$resolved" ]; then
+              echo "❌ ImageStream reference ${ref} does not resolve in quay.io"
+              echo "   docker manifest inspect says:"
+              docker manifest inspect "${ref}" 2>&1 | sed 's/^/     /' || true
+              echo "   unauthenticated registry response headers:"
+              curl -sS -o /dev/null -D - --max-time 30 \
+                "https://quay.io/v2/${repo}/manifests/${tag}" 2>&1 | sed 's/^/     /' || true
+              issues=$((issues + 1))
+            else
+              echo "✅ ${ref} resolves (${resolved})"
+            fi
+          done <<< "$refs"
+          [ "$issues" -eq 0 ] || exit 1
+
+      - name: Warn on missing build-platforms
+        run: |
+          set -euo pipefail
+          # RHOAIENG-79767 class: the shared pipeline defaults to linux/x86_64
+          # only. Warn, do not fail — the fix is a PipelineRun change.
+          for pr in .tekton/trainer-pull-request.yaml .tekton/odh-trainer-operator-pull-request.yaml; do
+            if grep -q "build-platforms" "$pr"; then
+              echo "✅ $pr sets build-platforms"
+            else
+              echo "::warning file=$pr::${pr} does not set build-platforms; the shared Konflux pipeline defaults to linux/x86_64 only (single-arch manifest list, RHOAIENG-79767)"
+            fi
+          done
+
+  build-trainer:
+    name: Build and Validate trainer image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    needs: [check-relevant-changes, static-validation, manifest-validation]
+    if: |
+      always() &&
+      needs.check-relevant-changes.outputs.relevant == 'true' &&
+      needs.static-validation.result == 'success' &&
+      needs.manifest-validation.result == 'success'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kustomize
+        run: |
+          set -euo pipefail
+          url="https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${SIM_KUSTOMIZE_VERSION}/kustomize_${SIM_KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o /tmp/kustomize.tar.gz "$url"
+          printf '%s  %s\n' "$SIM_KUSTOMIZE_SHA256" /tmp/kustomize.tar.gz | sha256sum --check --strict
+          tar -xzf /tmp/kustomize.tar.gz -C /tmp
+          sudo mv /tmp/kustomize /usr/local/bin/kustomize
+
+      # Build + smoke test: binary starts and prints --help, rendered operand
+      # passes no flag the binary does not define (RHOAIENG-100779 class),
+      # non-root user. Same code path as a local `build-smoke trainer` run.
+      - name: Build and smoke test trainer image
+        run: rhoai/scripts/validate-build.sh build-smoke trainer
+
+      - name: Export image
+        run: |
+          set -euo pipefail
+          docker save "${TRAINER_IMAGE}" | gzip > /tmp/trainer-image.tar.gz
+          ls -lh /tmp/trainer-image.tar.gz
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trainer-image
+          path: /tmp/trainer-image.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  build-operator:
+    name: Build and Validate operator image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    needs: [check-relevant-changes, static-validation, manifest-validation]
+    if: |
+      always() &&
+      needs.check-relevant-changes.outputs.relevant == 'true' &&
+      needs.static-validation.result == 'success' &&
+      needs.manifest-validation.result == 'success'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kustomize
+        run: |
+          set -euo pipefail
+          url="https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${SIM_KUSTOMIZE_VERSION}/kustomize_${SIM_KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o /tmp/kustomize.tar.gz "$url"
+          printf '%s  %s\n' "$SIM_KUSTOMIZE_SHA256" /tmp/kustomize.tar.gz | sha256sum --check --strict
+          tar -xzf /tmp/kustomize.tar.gz -C /tmp
+          sudo mv /tmp/kustomize /usr/local/bin/kustomize
+
+      # Build + smoke test: binary starts and prints --help, rendered operator
+      # Deployment passes no flag the binary does not define (the render
+      # includes cert_metrics_manager_patch.yaml's --metrics-cert-path, so the
+      # raw manager.yaml comparison would miss the RHOAIENG-100779 class), and
+      # the staged /opt manifest templates are present (RHOAIENG-99568 class).
+      # Same code path as a local `build-smoke operator` run.
+      - name: Build and smoke test operator image
+        run: rhoai/scripts/validate-build.sh build-smoke operator
+
+      - name: Export image
+        run: |
+          set -euo pipefail
+          docker save "${OPERATOR_IMAGE}" | gzip > /tmp/operator-image.tar.gz
+          ls -lh /tmp/operator-image.tar.gz
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: operator-image
+          path: /tmp/operator-image.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  operator-integration:
+    name: Operator Integration (Kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    needs: [check-relevant-changes, build-trainer, build-operator]
+    if: |
+      always() &&
+      needs.check-relevant-changes.outputs.relevant == 'true' &&
+      needs.build-trainer.result == 'success' &&
+      needs.build-operator.result == 'success'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.26"
+
+      # The upstream trainer controller crashes with "too many open files"
+      # below this; the repo's own e2e refuses to run there (Makefile
+      # setup-test-e2e check).
+      - name: Increase inotify limits
+        run: |
+          sudo sysctl fs.inotify.max_user_instances=1024
+          sudo sysctl fs.inotify.max_user_watches=1048576
+
+      - name: Install kind
+        run: |
+          set -euo pipefail
+          url="https://github.com/kubernetes-sigs/kind/releases/download/${SIM_KIND_VERSION}/kind-linux-amd64"
+          curl -fLo /tmp/kind "$url"
+          printf '%s  %s\n' "$SIM_KIND_SHA256" /tmp/kind | sha256sum --check --strict
+          chmod +x /tmp/kind
+          sudo mv /tmp/kind /usr/local/bin/kind
+          kind version
+
+      - name: Create kind cluster
+        run: |
+          set -euo pipefail
+          kind create cluster --name pr-build-sim --wait 300s
+
+      - name: Download built images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: /tmp/images
+
+      - name: Load images into kind
+        run: |
+          set -euo pipefail
+          docker load < /tmp/images/trainer-image/trainer-image.tar.gz
+          docker load < /tmp/images/operator-image/operator-image.tar.gz
+          kind load docker-image "${TRAINER_IMAGE}" --name pr-build-sim
+          kind load docker-image "${OPERATOR_IMAGE}" --name pr-build-sim
+
+      - name: Install cluster prerequisites
+        run: |
+          set -euo pipefail
+          # Vanilla Kind has no OpenShift ImageStream API, no JobSet operator,
+          # and no Prometheus CRDs; the operator applies ImageStreams and
+          # PrometheusRules and the operand watches JobSets. The stubs mirror
+          # test/e2e (test/utils/utils.go, e2e_suite_test.go) and live outside
+          # manifests/ so kustomize validation never picks them up. The
+          # prometheus-operator bundle is the same pinned version test/e2e
+          # applies (v0.77.1).
+          kubectl create -f https://github.com/prometheus-operator/prometheus-operator/releases/download/v0.77.1/bundle.yaml
+          kubectl wait --for condition=established crd/prometheusrules.monitoring.coreos.com --timeout=120s
+          kubectl wait --for condition=established crd/servicemonitors.monitoring.coreos.com --timeout=120s
+          kubectl apply -f .github/pr-build-simulation/imagestream-crd.yaml
+          kubectl wait --for condition=established crd/imagestreams.image.openshift.io --timeout=60s
+          kubectl apply -f .github/pr-build-simulation/jobset-crd.yaml
+          kubectl wait --for condition=established crd/jobsets.jobset.x-k8s.io --timeout=60s
+
+      - name: Deploy operator
+        working-directory: rhoai/operator
+        run: |
+          set -euo pipefail
+          # make deploy renders config/default with TRAINER_OPERATOR_IMAGE
+          # replaced by IMG, so the operator Deployment runs the PR image and
+          # nothing is pulled from a registry.
+          make deploy IMG="${OPERATOR_IMAGE}"
+          # RELATED_IMAGE_ODH_TRAINER_IMAGE is the env the operator actually
+          # reads (internal/controller/params.go imageParamControllerImage);
+          # the operator renders the operand image from it, so patching the
+          # operand Deployment instead would be silently reverted.
+          kubectl set env deployment/trainer-operator-controller-manager \
+            "RELATED_IMAGE_ODH_TRAINER_IMAGE=${TRAINER_IMAGE}" -n trainer-operator-system
+          if ! kubectl rollout status deployment/trainer-operator-controller-manager \
+              -n trainer-operator-system --timeout=300s; then
+            echo "::group::Operator rollout failed — diagnostics"
+            kubectl describe deployment/trainer-operator-controller-manager -n trainer-operator-system || true
+            kubectl get pods -n trainer-operator-system -o wide || true
+            kubectl logs deployment/trainer-operator-controller-manager -n trainer-operator-system --tail=200 || true
+            kubectl logs deployment/trainer-operator-controller-manager -n trainer-operator-system --previous --tail=200 || true
+            kubectl get events -n trainer-operator-system --sort-by=.lastTimestamp | tail -30 || true
+            echo "::endgroup::"
+            exit 1
+          fi
+
+      - name: Create Trainer CR and verify reconcile
+        run: |
+          set -euo pipefail
+          kubectl apply -f rhoai/operator/config/samples/components_v1alpha1_trainer.yaml
+          # The operand Deployment only exists if the operator completed a
+          # render+apply cycle. Poll with a bound: an operator that never
+          # reconciles must fail here, not hang until the job timeout.
+          deadline=$((SECONDS + 300))
+          while [ -z "$(kubectl get deployment kubeflow-trainer-controller-manager \
+              -n opendatahub -o name 2>/dev/null)" ]; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::group::No operand Deployment appeared — diagnostics"
+              kubectl logs deployment/trainer-operator-controller-manager -n trainer-operator-system --tail=200 || true
+              kubectl get events -n opendatahub --sort-by=.lastTimestamp | tail -30 || true
+              echo "::endgroup::"
+              echo "❌ operand Deployment was not created within 5m"
+              exit 1
+            fi
+            echo "waiting for operand Deployment... (${SECONDS}s/300s)"
+            sleep 5
+          done
+
+          # The only proof the PR trainer image is under test: the rendered
+          # operand image must equal the tag loaded into kind. An empty value
+          # must not satisfy the comparison.
+          rendered=$(kubectl get deployment kubeflow-trainer-controller-manager \
+            -n opendatahub -o jsonpath='{.spec.template.spec.containers[0].image}')
+          if [ -z "$rendered" ]; then
+            echo "❌ operand Deployment has no image in the pod template"
+            exit 1
+          fi
+          if [ "$rendered" != "${TRAINER_IMAGE}" ]; then
+            echo "❌ rendered operand image '${rendered}' != PR image '${TRAINER_IMAGE}'"
+            exit 1
+          fi
+          echo "✅ operand renders the PR trainer image"
+
+          # Assert against the running container, not just the spec: after
+          # `kubectl set env`, an old ReplicaSet can satisfy rollout while the
+          # new pod is stuck.
+          deadline=$((SECONDS + 180))
+          started=""
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            pod=$(kubectl get pods -n opendatahub \
+              -l app.kubernetes.io/name=trainer,app.kubernetes.io/component=controller \
+              -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+            if [ -n "$pod" ]; then
+              state=$(kubectl get pod "$pod" -n opendatahub \
+                -o jsonpath='{.status.containerStatuses[0].state}' 2>/dev/null || true)
+              imageid=$(kubectl get pod "$pod" -n opendatahub \
+                -o jsonpath='{.status.containerStatuses[0].imageID}' 2>/dev/null || true)
+              if [ -n "$imageid" ] && [ -n "$state" ]; then
+                started="pod=$pod imageID=${imageid:0:30}... state=${state:0:80}"
+                break
+              fi
+            fi
+            sleep 5
+          done
+          if [ -z "$started" ]; then
+            echo "::group::Operand pod did not start — diagnostics"
+            kubectl get pods -n opendatahub -o wide || true
+            kubectl describe deployment kubeflow-trainer-controller-manager -n opendatahub || true
+            kubectl get events -n opendatahub --sort-by=.lastTimestamp | tail -30 || true
+            echo "::endgroup::"
+            echo "❌ operand pod never started a container (image never pulled)"
+            exit 1
+          fi
+          echo "✅ operand container started: $started"
+
+          # Provisioning depth (CR Ready, TrainJob workflows) is deliberately
+          # NOT asserted here: the rhoai-operator-e2e workflow covers it with
+          # the full Ginkgo suite. This phase asserts only the wiring the e2e
+          # cannot see — that the PR images are the ones deployed.
+
+          restarts=$(kubectl get pods -n trainer-operator-system \
+            -l control-plane=controller-manager,app.kubernetes.io/name=trainer-operator \
+            -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}')
+          if [ "$restarts" != "0" ]; then
+            echo "❌ operator restarted ${restarts} time(s) during reconcile"
+            kubectl logs deployment/trainer-operator-controller-manager \
+              -n trainer-operator-system --previous --tail=100 || true
+            exit 1
+          fi
+          echo "✅ operator ran reconcile with 0 restarts"
+
+      - name: Dump cluster state
+        if: always()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -50 || true
+
+      - name: Cleanup
+        if: always()
+        run: kind delete cluster --name pr-build-sim || true
+
+  summary:
+    name: Build Validation Summary
+    if: always()
+    needs:
+      - check-relevant-changes
+      - static-validation
+      - manifest-validation
+      - build-trainer
+      - build-operator
+      - operator-integration
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Account for every job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          python3 - "$NEEDS" <<'EOF'
+          import json
+          import sys
+
+          needs = json.loads(sys.argv[1])
+          # Dependency map mirrors the `needs:` lists in this workflow. A job
+          # may only be skipped/cancelled when a dependency did not succeed;
+          # otherwise a broken `if:` would report green (GitHub counts a
+          # skipped job as a passing required check).
+          deps = {
+              "static-validation": ["check-relevant-changes"],
+              "manifest-validation": ["check-relevant-changes"],
+              "build-trainer": ["check-relevant-changes", "static-validation", "manifest-validation"],
+              "build-operator": ["check-relevant-changes", "static-validation", "manifest-validation"],
+              "operator-integration": ["check-relevant-changes", "build-trainer", "build-operator"],
+          }
+
+          gate = needs["check-relevant-changes"]["result"]
+          if gate != "success":
+              print(f"❌ check-relevant-changes result was '{gate}'")
+              sys.exit(1)
+          relevant = needs["check-relevant-changes"]["outputs"]["relevant"]
+
+          bad = []
+          for job, info in needs.items():
+              if job in ("check-relevant-changes", "summary"):
+                  continue
+              result = info["result"]
+              if relevant == "false":
+                  # Out of scope: 'skipped' is the only acceptable result.
+                  if result != "skipped":
+                      bad.append(f"{job}={result}")
+              elif result == "success":
+                  continue
+              elif result in ("skipped", "cancelled"):
+                  dep_results = [needs[d]["result"] for d in deps.get(job, [])]
+                  if all(r == "success" for r in dep_results):
+                      bad.append(f"{job}={result} (all dependencies succeeded)")
+              else:
+                  bad.append(f"{job}={result}")
+
+          if bad:
+              print("❌ unexpected job results:")
+              for line in bad:
+                  print(f"  {line}")
+              sys.exit(1)
+          print(f"✅ all validation jobs accounted for (relevant={relevant})")
+          EOF
