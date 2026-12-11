@@ -1,0 +1,20 @@
+# Resource requests and limits for the operand manager container.
+# RHAI-only: the upstream manifests/base/manager/manager.yaml stays
+# unmodified (it syncs from kubeflow/trainer via rhoai-merge-upstream).
+# Values match the trainer operator manager (rhoai/operator/config/manager).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubeflow-trainer-controller-manager
+spec:
+  template:
+    spec:
+      containers:
+      - name: manager
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi

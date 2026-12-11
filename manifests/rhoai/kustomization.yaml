@@ -73,6 +73,9 @@ patches:
 # Mount the controller config file for loading manager configurations
 # through a ComponentConfig type
 - path: manager_config_patch.yaml
+# Resource requests and limits for the manager container (RHAI-only; the
+# upstream manifests/base/manager/manager.yaml stays unmodified)
+- path: manager_resources_patch.yaml
 # RHAI-specific RBAC for progression tracking
 - path: rbac_progression_patch.yaml
   target:
