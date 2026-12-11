@@ -12,6 +12,14 @@ SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -ec
 .ONESHELL:
 
+# RHAI manifest lint profiles (module operator and its deployed operand
+# roots), linted by the shared engine in rhoai/scripts/lint-manifests.sh. Targets:
+#   make -f Makefile.rhai lint-manifests-rhoai        (all profiles)
+#   make -f Makefile.rhai lint-manifests/<profile>    (one profile)
+# The upstream Makefile's lint-manifests target stays the upstream
+# manifests/chart lane and is not touched by this include.
+include rhoai/scripts/lint-manifests.mk
+
 # Kubernetes CLI tool (kubectl or oc).
 KUBECTL ?= $(shell command -v oc 2>/dev/null || command -v kubectl 2>/dev/null)
 RHAI_TEST_MANIFESTS_DIR ?= $(PROJECT_DIR)/odh_utils/tests/manifests
