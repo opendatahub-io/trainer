@@ -19,6 +19,7 @@ package webhooks
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -316,6 +317,47 @@ func TestDefault(t *testing.T) {
 	}
 }
 
+func TestValidateCreateChecksReferencedRuntimeSecretAccess(t *testing.T) {
+	secretEnv := corev1.EnvVar{
+		Name: "TOKEN",
+		ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: "runtime-secret"},
+			Key:                  "token",
+		}},
+	}
+	jobSet := testingutil.MakeJobSetWrapper("", "").
+		Env(constants.Node, constants.Node, secretEnv).
+		Obj()
+	clusterRuntime := testingutil.MakeClusterTrainingRuntimeWrapper("test-runtime").
+		RuntimeSpec(trainer.TrainingRuntimeSpec{
+			Template: trainer.JobSetTemplateSpec{Spec: jobSet.Spec},
+		}).
+		Obj()
+	clientBuilder := testingutil.NewClientBuilder().WithObjects(clusterRuntime)
+	k8sClient := clientBuilder.Build()
+	runtimes, err := runtimecore.New(context.Background(), k8sClient, testingutil.AsIndex(clientBuilder), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewer := &fakeSecretAccessReviewer{allowed: map[string]bool{"runtime-secret": false}}
+	validator := &TrainJobValidator{
+		runtimes:             runtimes,
+		client:               k8sClient,
+		secretAccessReviewer: reviewer,
+	}
+	trainJob := testingutil.MakeTrainJobWrapper("team-a", "test-job").
+		RuntimeRef(trainer.SchemeGroupVersion.WithKind(trainer.ClusterTrainingRuntimeKind), clusterRuntime.Name).
+		Obj()
+
+	_, err = validator.ValidateCreate(admissionContext("alice"), trainJob)
+	if err == nil || !strings.Contains(err.Error(), "runtime-secret") {
+		t.Fatalf("expected runtime Secret access denial, got %v", err)
+	}
+	if len(reviewer.reviewed) != 1 || reviewer.reviewed[0] != "runtime-secret" {
+		t.Fatalf("expected runtime-secret to be reviewed, got %v", reviewer.reviewed)
+	}
+}
+
 func TestValidateCreate(t *testing.T) {
 	cases := map[string]struct {
 		obj                    *trainer.TrainJob
@@ -490,13 +532,15 @@ func TestValidateCreate(t *testing.T) {
 				clientBuilder = clientBuilder.WithObjects(tc.trainingRuntime)
 			}
 
-			runtimes, err := runtimecore.New(context.Background(), clientBuilder.Build(), testingutil.AsIndex(clientBuilder), nil)
+			k8sClient := clientBuilder.Build()
+			runtimes, err := runtimecore.New(context.Background(), k8sClient, testingutil.AsIndex(clientBuilder), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			validator := &TrainJobValidator{
 				runtimes: runtimes,
+				client:   k8sClient,
 			}
 
 			warnings, err := validator.ValidateCreate(ctx, tc.obj)
@@ -587,11 +631,12 @@ func TestValidateUpdate(t *testing.T) {
 			t.Cleanup(cancel)
 
 			clientBuilder := testingutil.NewClientBuilder().WithObjects(clusterRuntime)
-			runtimes, err := runtimecore.New(context.Background(), clientBuilder.Build(), testingutil.AsIndex(clientBuilder), nil)
+			k8sClient := clientBuilder.Build()
+			runtimes, err := runtimecore.New(context.Background(), k8sClient, testingutil.AsIndex(clientBuilder), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			validator := &TrainJobValidator{runtimes: runtimes}
+			validator := &TrainJobValidator{runtimes: runtimes, client: k8sClient}
 
 			warnings, err := validator.ValidateUpdate(ctx, tc.oldObj, tc.newObj)
 			if diff := cmp.Diff(tc.wantWarnings, warnings); len(diff) != 0 {
