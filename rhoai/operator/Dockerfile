@@ -1,7 +1,7 @@
 # Build the manager binary
 # Build context is the repository root so the nested module can resolve its
 # local replace of github.com/kubeflow/trainer/v2 (../../ from this directory).
-FROM registry.access.redhat.com/ubi9/go-toolset:1.26 as builder
+FROM registry.access.redhat.com/ubi9/go-toolset:1.27 as builder
 
 WORKDIR /workspace
 # Copy the local trainer module and operator module manifests used by go.mod.

@@ -32,6 +32,7 @@ import (
 	"github.com/kubeflow/trainer/v2/pkg/features"
 	testingutil "github.com/kubeflow/trainer/v2/pkg/util/testing"
 	"github.com/kubeflow/trainer/v2/test/integration/framework"
+	"github.com/kubeflow/trainer/v2/test/util"
 )
 
 var _ = ginkgo.Describe("OptimizationJob Webhook", ginkgo.Ordered, func() {
@@ -47,6 +48,8 @@ var _ = ginkgo.Describe("OptimizationJob Webhook", ginkgo.Ordered, func() {
 		fwk.Teardown()
 	})
 
+	var defaultRuntime *trainer.ClusterTrainingRuntime
+
 	ginkgo.BeforeEach(func() {
 		ns = &corev1.Namespace{
 			ObjectMeta: metav1.ObjectMeta{
@@ -54,10 +57,19 @@ var _ = ginkgo.Describe("OptimizationJob Webhook", ginkgo.Ordered, func() {
 			},
 		}
 		gomega.Expect(k8sClient.Create(ctx, ns)).To(gomega.Succeed())
+
+		defaultRuntime = testingutil.MakeClusterTrainingRuntimeWrapper("runtime").RuntimeSpec(
+			testingutil.MakeTrainingRuntimeSpecWrapper(
+				testingutil.MakeClusterTrainingRuntimeWrapper("runtime").Spec).Obj()).Obj()
+		gomega.Expect(k8sClient.Create(ctx, defaultRuntime)).To(gomega.Succeed())
+		gomega.Eventually(func(g gomega.Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(defaultRuntime), defaultRuntime)).Should(gomega.Succeed())
+		}, util.Timeout, util.Interval).Should(gomega.Succeed())
 	})
 
 	ginkgo.AfterEach(func() {
 		gomega.Expect(k8sClient.DeleteAllOf(ctx, &trainer.OptimizationJob{}, client.InNamespace(ns.Name))).To(gomega.Succeed())
+		_ = k8sClient.Delete(ctx, defaultRuntime)
 	})
 
 	ginkgo.When("Creating OptimizationJob", func() {
@@ -88,6 +100,13 @@ var _ = ginkgo.Describe("OptimizationJob Webhook", ginkgo.Ordered, func() {
 						Obj()
 				},
 				gomega.Succeed()),
+			ginkgo.Entry("Should fail in creating optimizationJob without searchAlgorithm",
+				func() *trainer.OptimizationJob {
+					return testingutil.MakeOptimizationJobWrapper(ns.Name, optimizationJobName).
+						SearchAlgorithm(nil).
+						Obj()
+				},
+				testingutil.BeInvalidError()),
 			ginkgo.Entry("Should fail in creating optimizationJob with a negative random search seed",
 				func() *trainer.OptimizationJob {
 					return testingutil.MakeOptimizationJobWrapper(ns.Name, optimizationJobName).
@@ -187,16 +206,66 @@ var _ = ginkgo.Describe("OptimizationJob Webhook", ginkgo.Ordered, func() {
 					return optimizationJob
 				},
 				testingutil.BeInvalidError()),
+			ginkgo.Entry("Should succeed in creating optimizationJob with non-empty categorical choices",
+				func() *trainer.OptimizationJob {
+					return testingutil.MakeOptimizationJobWrapper(ns.Name, optimizationJobName).
+						Parameters(trainer.Parameter{
+							Name: "optimizer",
+							SearchSpace: &trainer.SearchSpace{
+								Categorical: trainer.CategoricalSpace{Choices: []string{"adam", "sgd"}},
+							},
+						}).
+						Obj()
+				},
+				gomega.Succeed()),
+			// The chosen value is written to status.result.parameters[].value, which requires at least one character.
+			ginkgo.Entry("Should fail in creating optimizationJob with an empty categorical choice",
+				func() *trainer.OptimizationJob {
+					return testingutil.MakeOptimizationJobWrapper(ns.Name, optimizationJobName).
+						Parameters(trainer.Parameter{
+							Name: "flag",
+							SearchSpace: &trainer.SearchSpace{
+								Categorical: trainer.CategoricalSpace{Choices: []string{"", "--fp16"}},
+							},
+						}).
+						Obj()
+				},
+				testingutil.BeInvalidError()),
+			ginkgo.Entry("Should succeed in creating optimizationJob with parameter names that differ beyond case",
+				func() *trainer.OptimizationJob {
+					optimizationJob := testingutil.MakeOptimizationJobWrapper(ns.Name, optimizationJobName).
+						Obj()
+					optimizationJob.Spec.Parameters = append(optimizationJob.Spec.Parameters, *optimizationJob.Spec.Parameters[0].DeepCopy())
+					optimizationJob.Spec.Parameters[0].Name = "lr"
+					optimizationJob.Spec.Parameters[1].Name = "lr_decay"
+					return optimizationJob
+				},
+				gomega.Succeed()),
+			ginkgo.Entry("Should fail in creating optimizationJob with parameter names that differ only by case",
+				func() *trainer.OptimizationJob {
+					optimizationJob := testingutil.MakeOptimizationJobWrapper(ns.Name, optimizationJobName).
+						Obj()
+					optimizationJob.Spec.Parameters = append(optimizationJob.Spec.Parameters, *optimizationJob.Spec.Parameters[0].DeepCopy())
+					optimizationJob.Spec.Parameters[0].Name = "lr"
+					optimizationJob.Spec.Parameters[1].Name = "LR"
+					return optimizationJob
+				},
+				testingutil.BeInvalidError()),
 			ginkgo.Entry("Should succeed in creating optimizationJob with a valid RFC 1035 name",
 				func() *trainer.OptimizationJob {
 					return testingutil.MakeOptimizationJobWrapper(ns.Name, "valid-job-name").Obj()
 				},
 				gomega.Succeed()),
-			ginkgo.Entry("Should succeed in creating optimizationJob with a 63-character name",
+			ginkgo.Entry("Should succeed in creating optimizationJob with name at maximum allowed length for default runtime (27 characters)",
 				func() *trainer.OptimizationJob {
-					return testingutil.MakeOptimizationJobWrapper(ns.Name, strings.Repeat("a", 63)).Obj()
+					return testingutil.MakeOptimizationJobWrapper(ns.Name, strings.Repeat("a", 27)).Obj()
 				},
 				gomega.Succeed()),
+			ginkgo.Entry("Should fail in creating optimizationJob with name exceeding 63 characters",
+				func() *trainer.OptimizationJob {
+					return testingutil.MakeOptimizationJobWrapper(ns.Name, strings.Repeat("a", 64)).Obj()
+				},
+				testingutil.BeForbiddenError()),
 			ginkgo.Entry("Should fail in creating optimizationJob with uppercase letters in the name",
 				func() *trainer.OptimizationJob {
 					return testingutil.MakeOptimizationJobWrapper(ns.Name, "Invalid-job-name").Obj()
@@ -217,6 +286,52 @@ var _ = ginkgo.Describe("OptimizationJob Webhook", ginkgo.Ordered, func() {
 					return testingutil.MakeOptimizationJobWrapper(ns.Name, "jobname-").Obj()
 				},
 				testingutil.BeInvalidError()),
+		)
+	})
+
+	ginkgo.When("Creating OptimizationJob with a referenced ClusterTrainingRuntime", func() {
+		runtimeName := "optjob-runtime"
+		var clusterTrainingRuntime *trainer.ClusterTrainingRuntime
+
+		ginkgo.BeforeEach(func() {
+			clusterTrainingRuntime = testingutil.MakeClusterTrainingRuntimeWrapper(runtimeName).RuntimeSpec(
+				testingutil.MakeTrainingRuntimeSpecWrapper(
+					testingutil.MakeClusterTrainingRuntimeWrapper(runtimeName).Spec).Obj()).Obj()
+			gomega.Expect(k8sClient.Create(ctx, clusterTrainingRuntime)).To(gomega.Succeed())
+			gomega.Eventually(func(g gomega.Gomega) {
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(clusterTrainingRuntime), clusterTrainingRuntime)).Should(gomega.Succeed())
+			}, util.Timeout, util.Interval).Should(gomega.Succeed())
+		})
+
+		ginkgo.AfterEach(func() {
+			_ = k8sClient.Delete(ctx, clusterTrainingRuntime)
+		})
+
+		ginkgo.DescribeTable("Validate OptimizationJob name length against runtime constraints", func(optimizationJob func() *trainer.OptimizationJob, errorMatcher gomega.OmegaMatcher) {
+			gomega.Expect(k8sClient.Create(ctx, optimizationJob())).Should(errorMatcher)
+		},
+			ginkgo.Entry("Should succeed in creating optimizationJob with name at maximum allowed length for runtime (27 chars for dataset-initializer)",
+				func() *trainer.OptimizationJob {
+					return testingutil.MakeOptimizationJobWrapper(ns.Name, strings.Repeat("a", 27)).
+						TrainJobTemplate(trainer.TrainJobTemplateSpec{
+							Spec: trainer.TrainJobSpec{
+								RuntimeRef: trainer.RuntimeRef{Name: runtimeName},
+							},
+						}).
+						Obj()
+				},
+				gomega.Succeed()),
+			ginkgo.Entry("Should fail in creating optimizationJob with name exceeding maximum allowed length for runtime (28 chars for dataset-initializer)",
+				func() *trainer.OptimizationJob {
+					return testingutil.MakeOptimizationJobWrapper(ns.Name, strings.Repeat("a", 28)).
+						TrainJobTemplate(trainer.TrainJobTemplateSpec{
+							Spec: trainer.TrainJobSpec{
+								RuntimeRef: trainer.RuntimeRef{Name: runtimeName},
+							},
+						}).
+						Obj()
+				},
+				testingutil.BeForbiddenError()),
 		)
 	})
 

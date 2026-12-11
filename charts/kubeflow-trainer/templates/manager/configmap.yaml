@@ -31,13 +31,13 @@ data:
     kind: Configuration
     # Health configuration
     health:
-      healthProbeBindAddress: {{ .Values.manager.config.health.healthProbeBindAddress | default ":8081" }}
+      healthProbeBindAddress: {{ .Values.manager.config.health.healthProbeBindAddress | default ":8081" | quote }}
       readinessEndpointName: {{ .Values.manager.config.health.readinessEndpointName | default "readyz" }}
       livenessEndpointName: {{ .Values.manager.config.health.livenessEndpointName | default "healthz" }}
 
     # Metrics configuration
     metrics:
-      bindAddress: {{ .Values.manager.config.metrics.bindAddress | default ":8443" }}
+      bindAddress: {{ .Values.manager.config.metrics.bindAddress | default ":8443" | quote }}
       secureServing: {{ .Values.manager.config.metrics.secureServing }}
       auth:
         enabled: {{ .Values.manager.config.metrics.auth.enabled }}
@@ -66,8 +66,8 @@ data:
     # Certificate management configuration
     certManagement:
       enable: {{ .Values.manager.config.certManagement.enable }}
-      webhookServiceName: {{ if .Values.manager.config.certManagement.webhookServiceName }}{{ .Values.manager.config.certManagement.webhookServiceName }}{{ else }}{{ include "trainer.webhook.service.name" . }}{{ end }}
-      webhookSecretName: {{ if .Values.manager.config.certManagement.webhookSecretName }}{{ .Values.manager.config.certManagement.webhookSecretName }}{{ else }}{{ include "trainer.webhook.secret.name" . }}{{ end }}
+      serviceName: {{ if .Values.manager.config.certManagement.serviceName }}{{ .Values.manager.config.certManagement.serviceName }}{{ else }}{{ include "trainer.webhook.service.name" . }}{{ end }}
+      secretName: {{ if .Values.manager.config.certManagement.secretName }}{{ .Values.manager.config.certManagement.secretName }}{{ else }}{{ include "trainer.webhook.secret.name" . }}{{ end }}
 
     # Client connection configuration
     clientConnection:

@@ -21,12 +21,17 @@ jobs:
     uses: red-hat-data-services/api-contract-tests/.github/workflows/provider-crd-check.yml@latest
     with:
       crd-glob: manifests/base/crds/trainer.kubeflow.org_*.yaml
-      # 1d0c3d05bafaf55586e6abd93f05492755a182e6: merge of #322 that
-      # imported the trainer-operator; the trainer CRDs there are
-      # byte-identical to the RHOAI 3.6 release base (aa9769ac, merge base
-      # of rhoai-3.6 and main). Verified 2026-11-13. Moving the baseline
-      # forward needs approval from someone other than the author.
-      baseline-refs: 1d0c3d05bafaf55586e6abd93f05492755a182e6
+      # 469f06204c5238e1027e4404d1864fdfbf3797a3: pre-merge head of the
+      # upstream-merge PR #357. Previous baseline 1d0c3d05b (merge of #322,
+      # byte-identical to the RHOAI 3.6 release base, verified 2026-11-13)
+      # is superseded because #357 brings upstream v2.4.0 CRD changes,
+      # including the intentional breaking change that made
+      # OptimizationJob spec.searchAlgorithm required (#357 description).
+      # OptimizationJob is not supported in RHOAI (its controller is feature
+      # gated off), so the change is accepted by moving the baseline.
+      # Moving the baseline forward needs approval from someone other than
+      # the author.
+      baseline-refs: 469f06204c5238e1027e4404d1864fdfbf3797a3
       mode: enforce
 
   # CRD compatibility for the trainer-operator CRD
@@ -40,8 +45,10 @@ jobs:
     uses: red-hat-data-services/api-contract-tests/.github/workflows/provider-crd-check.yml@latest
     with:
       crd-glob: rhoai/operator/config/crd/bases/*.yaml
-      # Same repository default baseline as the trainer CRD job above.
-      baseline-refs: 1d0c3d05bafaf55586e6abd93f05492755a182e6
+      # Same repository default baseline as the trainer CRD job above. The
+      # operator CRD is byte-identical at both baselines; only the trainer
+      # CRD baseline moved with #357.
+      baseline-refs: 469f06204c5238e1027e4404d1864fdfbf3797a3
       mode: enforce
 
   # Every OpenAPI document and CRD manifest must be a contract, a generator
@@ -51,7 +58,7 @@ jobs:
     with:
       contract-set: .rhoai/contracts.yaml
       # Same repository default baseline as the CRD jobs above.
-      baseline-refs: 1d0c3d05bafaf55586e6abd93f05492755a182e6
+      baseline-refs: 469f06204c5238e1027e4404d1864fdfbf3797a3
       yq-version: "4.45.1"
       crd-globs: >-
         manifests/base/crds/trainer.kubeflow.org_*.yaml
