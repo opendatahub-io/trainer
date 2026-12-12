@@ -26,6 +26,7 @@ PROJECT_DIR := $(shell dirname $(abspath $(lastword $(MAKEFILE_LIST))))
 
 # Ensure Go auto-downloads the toolchain version required by go.mod
 export GOTOOLCHAIN := auto
+
 REPO := github.com/kubeflow/trainer
 TRAINER_CHART_DIR := $(PROJECT_DIR)/charts/kubeflow-trainer
 # Year-less copyright header prepended to generated manifests (controller-gen
@@ -250,14 +251,16 @@ test-python: ## Run Python unit test.
 	uv sync --locked --no-dev --directory ./cmd/initializers/model
 
 	PYTHONPATH=$(PROJECT_DIR) uv run --with pytest --directory ./cmd/initializers/dataset pytest $(PROJECT_DIR)/pkg/initializers/dataset
-	PYTHONPATH=$(PROJECT_DIR) uv run --with pytest --directory ./cmd/initializers/dataset pytest $(PROJECT_DIR)/pkg/initializers/model
+	PYTHONPATH=$(PROJECT_DIR) uv run --with pytest --directory ./cmd/initializers/model pytest $(PROJECT_DIR)/pkg/initializers/model
 	PYTHONPATH=$(PROJECT_DIR) uv run --with pytest --directory ./cmd/initializers/dataset pytest $(PROJECT_DIR)/pkg/initializers/utils
 
 .PHONY: test-python-integration
 test-python-integration: ## Run Python integration test.
 	uv sync --locked --no-dev --directory ./cmd/initializers/dataset
+	uv sync --locked --no-dev --directory ./cmd/initializers/model
 
-	PYTHONPATH=$(PROJECT_DIR) uv run --with pytest --directory ./cmd/initializers/dataset pytest $(PROJECT_DIR)/test/integration/initializers
+	PYTHONPATH=$(PROJECT_DIR) uv run --with pytest --directory ./cmd/initializers/dataset pytest $(PROJECT_DIR)/test/integration/initializers/dataset_test.py
+	PYTHONPATH=$(PROJECT_DIR) uv run --with pytest --directory ./cmd/initializers/model pytest $(PROJECT_DIR)/test/integration/initializers/model_test.py
 
 .PHONY: test-rust
 test-rust: ## Run Rust unit test.
@@ -271,9 +274,17 @@ test-e2e-setup-cluster: kind ## Setup Kind cluster for e2e test. (Set GPU_CLUSTE
 test-e2e-setup-gpu-cluster: kind ## Setup Kind cluster for GPU e2e test.
 	KIND=$(KIND) K8S_VERSION=$(K8S_VERSION) ./hack/e2e-setup-gpu-cluster.sh
 
+.PHONY: test-e2e-setup-cluster-was
+test-e2e-setup-cluster-was: kind ## Setup Kind cluster with Workload-Aware Scheduling for e2e test.
+	KIND=$(KIND) K8S_VERSION=$(K8S_VERSION) ./hack/e2e-setup-cluster-was.sh
+
 .PHONY: test-e2e
 test-e2e: ginkgo ## Run Go e2e test.
 	$(GINKGO) -v ./test/e2e/...
+
+.PHONY: test-e2e-was
+test-e2e-was: ginkgo ## Run Go e2e WAS test.
+	$(GINKGO) -v ./test/e2e-was/...
 
 # Input and output location for Notebooks executed with Papermill.
 NOTEBOOK_INPUT=$(PROJECT_DIR)/examples/pytorch/image-classification/mnist.ipynb

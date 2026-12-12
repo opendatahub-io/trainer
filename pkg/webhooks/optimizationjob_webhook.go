@@ -18,26 +18,37 @@ package webhooks
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/klog/v2"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	trainer "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
+	"github.com/kubeflow/trainer/v2/pkg/constants"
 	"github.com/kubeflow/trainer/v2/pkg/features"
+	"github.com/kubeflow/trainer/v2/pkg/runtime"
+	"github.com/kubeflow/trainer/v2/pkg/util/optimizationjob"
 )
 
-// +kubebuilder:webhook:path=/validate-trainer-kubeflow-org-v1alpha1-optimizationjob,mutating=false,failurePolicy=fail,sideEffects=None,groups=trainer.kubeflow.org,resources=optimizationjobs,verbs=create,versions=v1alpha1,name=validator.optimizationjob.trainer.kubeflow.org,admissionReviewVersions=v1
+// +kubebuilder:webhook:path=/validate-trainer-kubeflow-org-v1alpha1-optimizationjob,mutating=false,failurePolicy=fail,sideEffects=None,groups=trainer.kubeflow.org,resources=optimizationjobs,verbs=create;update,versions=v1alpha1,name=validator.optimizationjob.trainer.kubeflow.org,admissionReviewVersions=v1
 
 // OptimizationJobValidator validates OptimizationJobs.
-type OptimizationJobValidator struct{}
+type OptimizationJobValidator struct {
+	runtimes map[string]runtime.Runtime
+}
 
 var _ admission.Validator[*trainer.OptimizationJob] = (*OptimizationJobValidator)(nil)
 
-func setupWebhookForOptimizationJob(mgr ctrl.Manager) error {
+func setupWebhookForOptimizationJob(mgr ctrl.Manager, runtimes map[string]runtime.Runtime) error {
 	return ctrl.NewWebhookManagedBy(mgr, &trainer.OptimizationJob{}).
-		WithValidator(&OptimizationJobValidator{}).
+		WithValidator(&OptimizationJobValidator{runtimes: runtimes}).
 		Complete()
 }
 
@@ -53,13 +64,89 @@ func (w *OptimizationJobValidator) ValidateCreate(ctx context.Context, obj *trai
 			field.Forbidden(field.NewPath("spec"), "OptimizationJob feature gate is disabled"),
 		}.ToAggregate()
 	}
-	return nil, nil
+
+	var allErrs field.ErrorList
+
+	for _, err := range validation.IsDNS1035Label(obj.Name) {
+		allErrs = append(allErrs, field.Invalid(field.NewPath("metadata", "name"), obj.Name, err))
+	}
+	if len(allErrs) > 0 {
+		return nil, allErrs.ToAggregate()
+	}
+
+	allErrs = append(allErrs, validateReservedEnvVars(nil, &obj.Spec.TrainJobTemplate, field.NewPath("spec", "trainJobTemplate"))...)
+
+	trialName := optimizationjob.GenerateTrialName(obj.Name)
+	syntheticTrainJob := &trainer.TrainJob{
+		ObjectMeta: metav1.ObjectMeta{
+			Namespace:   obj.Namespace,
+			Name:        trialName,
+			Labels:      obj.Spec.TrainJobTemplate.Labels,
+			Annotations: obj.Spec.TrainJobTemplate.Annotations,
+		},
+		Spec: obj.Spec.TrainJobTemplate.Spec,
+	}
+
+	runtimeRefGK := runtime.RuntimeRefToRuntimeRegistryKey(syntheticTrainJob.Spec.RuntimeRef)
+	r, ok := w.runtimes[runtimeRefGK]
+	if !ok {
+		return nil, append(allErrs, field.Invalid(
+			field.NewPath("spec", "trainJobTemplate", "spec", "runtimeRef"),
+			syntheticTrainJob.Spec.RuntimeRef,
+			fmt.Sprintf("unsupported runtime: %s", runtimeRefGK),
+		)).ToAggregate()
+	}
+
+	warnings, trialErrs := r.ValidateObjects(ctx, nil, syntheticTrainJob)
+	for _, err := range trialErrs {
+		if err.Field == "metadata.name" {
+			allErrs = append(allErrs, field.Invalid(
+				field.NewPath("metadata", "name"),
+				obj.Name,
+				fmt.Sprintf("OptimizationJob name is too long: trial TrainJob %q exceeds runtime limits: %s", trialName, err.Detail),
+			))
+		} else {
+			cloneErr := *err
+			cloneErr.Field = field.NewPath("spec", "trainJobTemplate").Child(err.Field).String()
+			allErrs = append(allErrs, &cloneErr)
+		}
+	}
+
+	return warnings, allErrs.ToAggregate()
 }
 
-func (w *OptimizationJobValidator) ValidateUpdate(context.Context, *trainer.OptimizationJob, *trainer.OptimizationJob) (admission.Warnings, error) {
-	return nil, nil
+func (w *OptimizationJobValidator) ValidateUpdate(_ context.Context, oldObj, newObj *trainer.OptimizationJob) (admission.Warnings, error) {
+	allErrs := validateReservedEnvVars(&oldObj.Spec.TrainJobTemplate, &newObj.Spec.TrainJobTemplate, field.NewPath("spec", "trainJobTemplate"))
+	return nil, allErrs.ToAggregate()
 }
 
 func (w *OptimizationJobValidator) ValidateDelete(context.Context, *trainer.OptimizationJob) (admission.Warnings, error) {
 	return nil, nil
+}
+
+func validateReservedEnvVars(oldTemplate, newTemplate *trainer.TrainJobTemplateSpec, fldPath *field.Path) field.ErrorList {
+	var allErrs field.ErrorList
+	if newTemplate.Spec.Trainer == nil {
+		return nil
+	}
+	var oldEnvVars map[string]corev1.EnvVar
+	if oldTemplate != nil && oldTemplate.Spec.Trainer != nil {
+		oldEnvVars = make(map[string]corev1.EnvVar, len(oldTemplate.Spec.Trainer.Env))
+		for _, env := range oldTemplate.Spec.Trainer.Env {
+			oldEnvVars[env.Name] = env
+		}
+	}
+	envPath := fldPath.Child("spec", "trainer", "env")
+	for i, env := range newTemplate.Spec.Trainer.Env {
+		if strings.HasPrefix(env.Name, constants.EnvVarPrefix) {
+			if oldEnv, exists := oldEnvVars[env.Name]; exists && equality.Semantic.DeepEqual(oldEnv, env) {
+				continue
+			}
+			allErrs = append(allErrs, field.Forbidden(
+				envPath.Index(i).Child("name"),
+				fmt.Sprintf("environment variable name %q must not use the reserved prefix %q", env.Name, constants.EnvVarPrefix),
+			))
+		}
+	}
+	return allErrs
 }

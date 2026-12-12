@@ -6,17 +6,19 @@ kind: ContractSet
 metadata:
   name: trainer
 spec:
-  # Repository default baseline: 1d0c3d05bafaf55586e6abd93f05492755a182e6,
-  # the merge of opendatahub-io/trainer#322 that imported the trainer-operator
-  # into this repository. Both CRD sets are byte-identical there to what
-  # shipped in RHOAI 3.6: the trainer CRDs match the 3.6 release base
-  # (merge base of rhoai-3.6 and main, aa9769ac), and the operator CRD
-  # matches the trainer-operator repository's odh-3.6.0 release tag
-  # (fe2cdae7). Verified 2026-11-13. Moving the baseline forward needs
-  # approval from someone other than the author.
+  # Repository default baseline: 469f06204c5238e1027e4404d1864fdfbf3797a3,
+  # the pre-merge head of the upstream-merge PR #357. The previous baseline
+  # 1d0c3d05b (merge of #322, byte-identical to what shipped in RHOAI 3.6,
+  # verified 2026-11-13) is superseded because #357 brings upstream v2.4.0
+  # CRD changes, including the intentional breaking change that made
+  # OptimizationJob spec.searchAlgorithm required. OptimizationJob is not
+  # supported in RHOAI (its controller is feature gated off), so the change
+  # is accepted by moving the baseline. The operator CRD is byte-identical
+  # at both baselines. Moving the baseline forward needs approval from
+  # someone other than the author.
   baseline:
     refs:
-      - 1d0c3d05bafaf55586e6abd93f05492755a182e6
+      - 469f06204c5238e1027e4404d1864fdfbf3797a3
   # Trainer has no REST API: this repository ships CRD-driven controllers.
   # The one OpenAPI document is api/openapi-spec/swagger.json, a
   # definitions-only file (zero paths) that openapi-gen writes from the CRD
