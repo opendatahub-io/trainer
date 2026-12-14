@@ -1,6 +1,6 @@
 module github.com/opendatahub-io/trainer/rhoai/tests
 
-go 1.26.0
+go 1.27.0
 
 // Tests run against the trainer module in this repository.
 replace github.com/kubeflow/trainer/v2 => ../../

@@ -26,9 +26,9 @@
 #                                  a temp dir removed on exit.
 #   GOTOOLCHAIN                    defaults to "local" so a go.mod requiring a
 #                                  newer toolchain than the installed Go fails
-#                                  here as it would in the Konflux builder
-#                                  (ubi9/go-toolset:1.26). Set GOTOOLCHAIN=auto
-#                                  to let Go download a newer toolchain.
+#                                  here as it would in the Konflux builder.
+#                                  Set GOTOOLCHAIN=auto to let Go download a
+#                                  newer toolchain.
 #
 # Not covered here (CI-only, in the workflow): kubeconform typo guard,
 # ImageStream reference resolution against quay.io, the Kind integration.
@@ -70,7 +70,7 @@ check_modules() {
     if grep -Eq '^[[:space:]]*require([[:space:](]|$)' "$gomod"; then
       [ -s "$gosum" ] || fail "$gomod declares dependencies but $gosum is missing or empty"
       (cd "$(dirname "$gomod")" && go mod verify) ||
-        fail "go mod verify failed for $gomod (is your Go older than the builder's 1.26? see GOTOOLCHAIN in the header)"
+        fail "go mod verify failed for $gomod (is your Go older than the builder's 1.27? see GOTOOLCHAIN in the header)"
       echo "✅ $gomod verified"
     else
       echo "✅ $gomod declares no dependencies"

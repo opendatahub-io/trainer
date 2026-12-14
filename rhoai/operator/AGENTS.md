@@ -53,7 +53,7 @@ The controller uses shared utilities from `opendatahub-io/odh-platform-utilities
 
 ### Prerequisites
 
-- Go 1.26+
+- Go 1.27+
 - Podman (or Docker via `CONTAINER_TOOL=docker`)
 - kubectl v1.28+
 
