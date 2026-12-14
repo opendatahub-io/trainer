@@ -60,3 +60,21 @@ Post-upgrade tests compare resource `metadata.generation` against pre-upgrade ba
 ## GPU Requirements
 
 > **Note:** The TrainingHub SDK tests (`TestOsftTrainingHubMultiNodeMultiGPU`, `TestLoraTrainingHubMultiNodeMultiGPU`, `TestSftTrainingHubMultiNodeMultiGPU`) require **NVIDIA Ampere or newer GPUs** (e.g. A100, H100). The training runtime image (`odh-th-torch-cuda-py312`, referenced as `DefaultTrainingHubRuntimeCUDA` in [`utils/utils_runtimes.go`](utils/utils_runtimes.go)) ships with `flash-attn==2.8.3.post1`, which requires compute capability >= 8.0. These tests will not work on pre-Ampere GPUs such as T4 or V100.
+
+## Notebook Fixture Unit Tests
+
+From `rhoai/tests`, install pytest and run `make unit-test` to run the Go support
+unit tests and notebook fixture regressions. Run only the notebook regressions
+with `python3 -m pytest -q trainer/resources/`. These tests use mocked S3 and
+Hugging Face clients and do not require a cluster or GPU.
+
+### GRPO model preparation
+
+GRPO uses Qwen3-4B. Set `AWS_STORAGE_BUCKET_GRPO_DIR` to the S3 prefix containing
+that model; the downloader checks its architecture in `config.json`, preserves
+nested assets, and supports gzip-compressed files. An explicit prefix with its
+own matching model takes precedence over saved checkpoints beneath it. Otherwise,
+multiple matching model directories require an explicit prefix to select one.
+If S3 contains no matching model, the existing Hugging Face fallback downloads
+`Qwen/Qwen3-4B`. This E2E test validates GRPO training; it does not require the
+model to be present in S3.
