@@ -17,12 +17,6 @@ spec:
   baseline:
     refs:
       - 1d0c3d05bafaf55586e6abd93f05492755a182e6
-  # Trainer has no REST API: this repository ships CRD-driven controllers.
-  # The one OpenAPI document is api/openapi-spec/swagger.json, a
-  # definitions-only file (zero paths) that openapi-gen writes from the CRD
-  # types as the input to Python SDK generation; it carries no information
-  # beyond the CRDs, so the CRD compatibility checks in
-  # .github/workflows/api-contract.yml cover it and it is excluded here.
   contracts: []
   exclusions:
     - path: api/openapi-spec/swagger.json
@@ -31,3 +25,8 @@ spec:
         from the CRD types as the input to Python SDK generation; not a
         servable API contract. The schemas it carries are the CRD types,
         covered by the CRD compatibility checks.
+    - path: "**/trainer.kubeflow.org_optimizationjobs.yaml"
+      reason: >-
+        The OptimizationJob api is documented as unsupported in RHOAI. A
+        webhook prevents users creating OptimizationJobs, and the controller
+        reconciling OptimizationJobs is disabled.
