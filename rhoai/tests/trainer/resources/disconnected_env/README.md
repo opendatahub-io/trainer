@@ -142,6 +142,7 @@ python3 prestage_models_datasets.py --preset rhai
 python3 prestage_models_datasets.py --preset osft   # Qwen2.5-1.5B + Table-GPT
 python3 prestage_models_datasets.py --preset sft    # Qwen2.5-1.5B + Table-GPT
 python3 prestage_models_datasets.py --preset lora   # Qwen2.5-1.5B + Unsloth 4-bit + sql-create-context
+python3 prestage_models_datasets.py --model "HuggingFaceTB/SmolLM2-135M-Instruct:jit-data/SmolLM2-135M-Instruct"   # JIT checkpoint
 
 # Pre-stage everything at once
 python3 prestage_models_datasets.py --preset all
@@ -287,6 +288,7 @@ export DATASET_S3_PREFIX="alpaca-cleaned-datasets"
 export AWS_STORAGE_BUCKET_OSFT_DIR="osft-data"    # OSFT test
 export AWS_STORAGE_BUCKET_LORA_DIR="lora-data"    # LoRA test
 export AWS_STORAGE_BUCKET_SFT_DIR="sft-data"      # SFT test
+export AWS_STORAGE_BUCKET_JIT_DIR="jit-data"      # JIT checkpoint test
 
 # Kubeflow wheel S3 path (default shown)
 export KUBEFLOW_WHEEL_S3_KEY="wheels/kubeflow-0.3.0+rhaiv.2-8-py3-none-any.whl"
