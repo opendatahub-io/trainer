@@ -1,0 +1,134 @@
+# =============================================================================
+# kube-linter workflow template
+#
+# SPECIALIZE:
+# - main from origin/HEAD (never guess).
+# - 1.26.0 — the fallback for repositories without
+#   a go.mod, from the selected tool pins. A Go repository uses the
+#   version its own go.mod declares (go-version-file below).
+# The profile matrix is generated from the registry at run time
+# (`make -s print-lint-profiles`), so adding a profile touches only the
+# registry — never this file.
+# Kustomize chart inflation uses Helm from the caller's PATH. This
+# workflow does not provision or pin Helm: a kustomize root declaring
+# `helmCharts` is unsupported in this CI lane — the runner's preinstalled
+# Helm is a moving host tool, not a pin. Supporting such a root requires
+# a consumer-added pinned Helm setup step; do not rely on the
+# preinstalled executable.
+# =============================================================================
+name: RHOAI Kube Linter
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  profiles:
+    # Discover the lint profiles from the registry so the workflow cannot
+    # drift from it: a profile added to the registry is linted by CI
+    # without a workflow edit, and a profile forgotten here cannot exist.
+    # Fails loudly on an empty registry rather than relying on the
+    # runner's empty-matrix behavior. One checkout plus make — no Go
+    # toolchain, seconds.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.profiles.outputs.matrix }}
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Discover lint profiles
+        id: profiles
+        run: |
+          profiles="$(make -f Makefile.rhai -s print-lint-profiles)"
+          if [ -z "$profiles" ]; then
+            echo 'no lint profiles in the registry' >&2
+            exit 1
+          fi
+          printf 'matrix=%s\n' "$(printf '%s\n' "$profiles" \
+            | jq -Rsc 'split("\n") | map(select(length > 0)) | {profile: .}')" \
+            >> "$GITHUB_OUTPUT"
+  kube-linter:
+    needs: profiles
+    # Pin the job name to the profile: GitHub derives the default matrix
+    # name from every matrix value, so any added key (or policy flag)
+    # would silently rename the check that branch protection requires.
+    name: kube-linter (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    strategy:
+      # Every profile reports its own status; one failure does not cancel
+      # the others. Trade-offs to record for branch protection: required
+      # status checks must list each profile's job name (adding a profile
+      # also touches branch protection), and every job pays one cold
+      # `go run` toolchain start.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.profiles.outputs.matrix) }}
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # Findings fail CI. Per-profile reviewed-check exclusions
+      # (KUBE_LINTER_EXCLUDE) are configured where the profile is — in the
+      # profile registry — so CI and local runs agree.
+      KUBE_LINTER_FAIL_ON_FINDINGS: 'true'
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # actions/setup-go v6.0.0. A Go repository lints with the
+      # toolchain its own go.mod declares; a repository without one uses
+      # the specialized fallback version. setup-go exports
+      # GOTOOLCHAIN=local (v6.0.0) — the engine pins GOTOOLCHAIN=auto
+      # on its own go run invocations, so a pinned module can still
+      # switch to the toolchain it requires.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        if: hashFiles('go.mod') != ''
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        if: hashFiles('go.mod') == ''
+        with:
+          go-version: '1.26.0'
+      - name: Lint manifests
+        id: lint
+        env:
+          KUBE_LINTER_SARIF_DIR: ${{ runner.temp }}/kube-linter
+          # matrix.profile reaches the script only through the
+          # environment, never inline in run: — the profile list comes
+          # from the PR-controlled registry, and inline expansion of it
+          # is a script-injection path (zizmor template-injection).
+          LINT_PROFILE: ${{ matrix.profile }}
+        run: |
+          # Profile names: lowercase alphanumeric segments with hyphens
+          # or underscores, optionally slash-separated — the shape the
+          # registry documents. A name that fails this is a registry
+          # bug, not a lint input.
+          [[ "$LINT_PROFILE" =~ ^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$ ]] || {
+            echo "invalid profile name: $LINT_PROFILE" >&2
+            exit 1
+          }
+          make -f Makefile.rhai "lint-manifests/$LINT_PROFILE"
+      - name: Upload kube-linter SARIF
+        # Fork pull requests run with a read-only GITHUB_TOKEN, so the
+        # upload would fail with a 403 after a green lint. The lint
+        # status still reports; only Code Scanning misses the fork's
+        # results.
+        # No Dependabot guard: Dependabot pull_request runs also get a
+        # read-only token, but "code scanning always allows the
+        # uploading of results when the pull_request event triggers the
+        # action run" (GitHub docs, resource-not-accessible
+        # troubleshooting), so same-repo Dependabot PRs upload normally.
+        if: ${{ !cancelled() && steps.lint.outputs.sarif-ready == 'true'
+          && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/kube-linter

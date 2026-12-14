@@ -43,6 +43,3 @@ jobs:
         with:
           version: v2.13.0
           working-directory: rhoai/operator
-
-      - name: Lint rendered manifests
-        run: make lint-manifests
