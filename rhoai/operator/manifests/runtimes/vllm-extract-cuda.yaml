@@ -25,7 +25,7 @@ spec:
                         - sh
                         - -c
                       args:
-                        - |
+                        - |-
                           SPECULATOR_DEFAULT_SPECULATIVE_CONFIG='{"method":"extract_hidden_states",
                               "num_speculative_tokens":1,
                               "draft_model_config":{"hf_config":{
@@ -33,6 +33,22 @@ spec:
                           TP=${SPECULATOR_VLLM_GPU_COUNT:-1}
                           TF=""
                           [ "$TP" -gt 1 ] && TF="--tensor-parallel-size $TP"
+                          MML=""
+                          if [ -n "${SPECULATOR_MAX_MODEL_LEN:-}" ]; then
+                            MML="--max-model-len ${SPECULATOR_MAX_MODEL_LEN}"
+                          fi
+                          TOOL_ARGS=""
+                          if [ "${SPECULATOR_VLLM_ENABLE_AUTO_TOOL_CHOICE:-false}" = "true" ]; then
+                            case "${SPECULATOR_VLLM_TOOL_CALL_PARSER:-}" in
+                              hermes)
+                                TOOL_ARGS="--enable-auto-tool-choice --tool-call-parser hermes"
+                                ;;
+                              *)
+                                echo "SPECULATOR_VLLM_TOOL_CALL_PARSER must be 'hermes' when auto tool choice is enabled" >&2
+                                exit 1
+                                ;;
+                            esac
+                          fi
                           python3 -m vllm.entrypoints.cli.main serve \
                             "$SPECULATOR_VERIFIER_MODEL" \
                             --speculative-config "${SPECULATOR_VLLM_SPECULATIVE_CONFIG:-$SPECULATOR_DEFAULT_SPECULATIVE_CONFIG}" \
@@ -43,7 +59,8 @@ spec:
                             --port 8234 \
                             --gpu-memory-utilization ${SPECULATOR_GPU_MEM_UTIL:-0.9} \
                             --no-enable-chunked-prefill \
-                            --trust-remote-code $TF
+                            --enable-scale-out \
+                            --trust-remote-code $TF $MML $TOOL_ARGS
                       env:
                         - name: SPECULATOR_VERIFIER_MODEL
                           value: /data/model
@@ -53,6 +70,8 @@ spec:
                           value: "0.9"
                         - name: SPECULATOR_VLLM_GPU_COUNT
                           value: "1"
+                        - name: SPECULATOR_MAX_MODEL_LEN
+                          value: ""
                         - name: SPECULATOR_TARGET_LAYER_IDS
                           value: ""
                         - name: HF_TOKEN
@@ -61,6 +80,10 @@ spec:
                           value: "0"
                         - name: HF_HOME
                           value: /tmp/hf_cache
+                        - name: SPECULATOR_VLLM_ENABLE_AUTO_TOOL_CHOICE
+                          value: "false"
+                        - name: SPECULATOR_VLLM_TOOL_CALL_PARSER
+                          value: ""
                       resources:
                         limits:
                           nvidia.com/gpu: "1"
