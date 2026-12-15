@@ -1,6 +1,6 @@
 module github.com/opendatahub-io/trainer/rhoai/operator
 
-go 1.26.0
+go 1.27.0
 
 require (
 	github.com/blang/semver/v4 v4.0.0
@@ -130,7 +130,7 @@ require (
 	k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3 // indirect
 	oras.land/oras-go/v2 v2.6.2 // indirect
 	sigs.k8s.io/apiserver-network-proxy/konnectivity-client v0.36.0 // indirect
-	sigs.k8s.io/jobset v0.12.0 // indirect
+	sigs.k8s.io/jobset v0.13.0 // indirect
 	sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730 // indirect
 	sigs.k8s.io/kustomize/api v0.20.1 // indirect
 	sigs.k8s.io/kustomize/kyaml v0.21.0 // indirect

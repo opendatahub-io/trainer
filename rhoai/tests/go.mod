@@ -1,6 +1,6 @@
 module github.com/opendatahub-io/trainer/rhoai/tests
 
-go 1.26.0
+go 1.27.0
 
 // Tests run against the trainer module in this repository.
 replace github.com/kubeflow/trainer/v2 => ../../
@@ -19,7 +19,7 @@ require (
 	k8s.io/api v0.37.1
 	k8s.io/apimachinery v0.37.1
 	k8s.io/client-go v0.37.1
-	sigs.k8s.io/jobset v0.12.0
+	sigs.k8s.io/jobset v0.13.0
 	sigs.k8s.io/kueue v0.15.7
 )
 

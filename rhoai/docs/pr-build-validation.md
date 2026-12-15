@@ -96,7 +96,7 @@ same code CI runs — do not re-implement a check in the workflow. CI-only
 checks with no local equivalent: the kubeconform typo guard, ImageStream
 reference resolution against quay.io, and the Kind integration.
 
-Requires Go 1.26 (the `ubi9/go-toolset:1.26` builder version; the script
+Requires Go 1.27 (the `ubi9/go-toolset:1.27` builder version; the script
 sets `GOTOOLCHAIN=local` so an older installed Go fails loudly — override
 with `GOTOOLCHAIN=auto` if you must), kustomize v5.8+, and Docker for the
 build smokes. `TRAINER_IMAGE`/`OPERATOR_IMAGE` name the tags the smokes

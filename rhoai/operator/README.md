@@ -45,7 +45,7 @@ test/utils/             Shell command utilities (make, kind, cert-manager)
 
 ### Prerequisites
 
-- Go 1.26+
+- Go 1.27+
 - Podman (or Docker via `CONTAINER_TOOL=docker`)
 - kubectl v1.28+
 - Access to a Kubernetes v1.28+ cluster

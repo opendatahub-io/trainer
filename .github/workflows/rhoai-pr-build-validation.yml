@@ -126,13 +126,13 @@ jobs:
           persist-credentials: false
 
       # The builder stage of both Konflux Dockerfiles is
-      # registry.access.redhat.com/ubi9/go-toolset:1.26 — install that major
+      # registry.access.redhat.com/ubi9/go-toolset:1.27 — install that major
       # version, not whatever go.mod asks for, so a go.mod requiring a newer
       # toolchain fails here instead of downloading one Konflux does not have.
       - name: Setup Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.26"
+          go-version: "1.27"
 
       # Checks live in rhoai/scripts/validate-build.sh so local runs and CI execute
       # the same code; each step calls one subcommand to keep failure
@@ -430,7 +430,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.26"
+          go-version: "1.27"
 
       # The upstream trainer controller crashes with "too many open files"
       # below this; the repo's own e2e refuses to run there (Makefile
