@@ -44,11 +44,14 @@ const (
 )
 
 const (
-	// Notebook ImageStream names for retrieving recommended images from RHOAI
-	NotebookImageStreamDataScience     = "s2i-generic-data-science-notebook"
-	NotebookImageStreamTrainingHubCPU  = "training-hub-universal-cpu"
-	NotebookImageStreamTrainingHubCUDA = "training-hub-universal-cuda"
-	NotebookImageStreamTrainingHubROCm = "training-hub-universal-rocm"
+	// Notebook ImageStream name for retrieving the recommended image from RHOAI.
+	//
+	// Starting with RHOAI 3.7 EA the universal training images are training
+	// runtime images only: they no longer ship Jupyter/workbench support. SDK tests
+	// run their notebooks on the standard workbench image instead, while the
+	// training workloads still run on the universal runtime images via the
+	// ClusterTrainingRuntimes.
+	NotebookImageStreamJupyterUniversal = "jupyter-universal-notebook"
 )
 
 const (

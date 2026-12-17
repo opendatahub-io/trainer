@@ -125,7 +125,7 @@ func runOpenMPICudaDistributedTraining(t *testing.T, accelerator support.Acceler
 		cm.Name,
 		rwxPvc,
 		support.ContainerSizeSmall,
-		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamJupyterUniversal),
 		env,
 		deploymentOptions...,
 	)

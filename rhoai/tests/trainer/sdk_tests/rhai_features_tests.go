@@ -445,13 +445,10 @@ func runRhaiFeaturesTestWithConfig(t *testing.T, config RhaiFeatureConfig) {
 		config.EnableProgressionTracking, config.EnableJitCheckpoint, config.Accelerator.Type, numNodes, numGpusPerNode, config.NotebookName)
 	command := []string{"/bin/sh", "-c", shellCmd}
 
-	// Determine the notebook image stream based on the accelerator
-	notebookImageStream := common.NotebookImageStreamTrainingHubCPU
-	if config.Accelerator == NVIDIA {
-		notebookImageStream = common.NotebookImageStreamTrainingHubCUDA
-	} else if config.Accelerator == AMD {
-		notebookImageStream = common.NotebookImageStreamTrainingHubROCm
-	}
+	// All SDK notebooks run on the standard Jupyter workbench image
+	// regardless of the accelerator; the training runs in TrainJob pods on
+	// the universal runtime images via the ClusterTrainingRuntimes.
+	notebookImageStream := common.NotebookImageStreamJupyterUniversal
 
 	// Create Deployment using the RWX PVC
 	deployment := trainerutils.CreateNotebookDeployment(

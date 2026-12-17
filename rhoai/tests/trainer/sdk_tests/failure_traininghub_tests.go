@@ -99,7 +99,7 @@ func RunTrainingFailureScenariosTest(t *testing.T) {
 		cm.Name,
 		rwxPvc,
 		support.ContainerSizeSmall,
-		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamJupyterUniversal),
 		env,
 	)
 
@@ -198,7 +198,7 @@ func RunTorchrunTrainingFailureTest(t *testing.T) {
 		cm.Name,
 		rwxPvc,
 		support.ContainerSizeMedium,
-		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamJupyterUniversal),
 		env,
 	)
 
