@@ -417,6 +417,13 @@ install-test-runtimes: check-kubectl ## Install upstream Trainer runtimes requir
 		-f manifests/base/runtimes/xgboost_distributed.yaml \
 		-f examples/flux/flux-runtime.yaml
 
+.PHONY: install-workbench-imagestream
+install-workbench-imagestream: check-kubectl ## Create the workbench ImageStream used by SDK test notebooks.
+	echo "Installing jupyter-universal-notebook ImageStream..."
+	$(KUBECTL) apply --server-side \
+		-n $(APPLICATIONS_NAMESPACE) \
+		-f odh_utils/tests/manifests/jupyter-universal-notebook-imagestream.yaml
+
 .PHONY: test-e2e-rhai
 test-e2e-rhai: ginkgo ## Run the upstream Trainer RHAI E2E suite.
 	@mkdir -p "$(ARTIFACT_DIR)"
@@ -665,6 +672,9 @@ test-integration-rhai: ## Run the complete RHOAI Trainer integration test suite.
 	fi
 	if [[ "$$setup_passed" = true ]]; then
 		$(MAKE) -f Makefile.rhai install-test-runtimes || setup_passed=false
+	fi
+	if [[ "$$setup_passed" = true ]]; then
+		$(MAKE) -f Makefile.rhai install-workbench-imagestream || setup_passed=false
 	fi
 	if [[ "$$setup_passed" = true ]]; then
 		$(MAKE) -f Makefile.rhai install-s4 || setup_passed=false
