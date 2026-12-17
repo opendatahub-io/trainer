@@ -120,7 +120,7 @@ func RunLoraTrainingHubMultiGpuDistributedTraining(t *testing.T, nnodes int) {
 		cm.Name,
 		rwxPvc,
 		support.ContainerSizeMedium,
-		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamJupyterUniversal),
 		env,
 	)
 

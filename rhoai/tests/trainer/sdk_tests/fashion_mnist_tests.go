@@ -121,7 +121,7 @@ func RunFashionMnistCpuDistributedTraining(t *testing.T) {
 		cm.Name,
 		rwxPvc,
 		support.ContainerSizeSmall,
-		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamTrainingHubCPU),
+		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamJupyterUniversal),
 		env,
 	)
 
@@ -255,7 +255,7 @@ func RunFashionMnistKueueCpuDistributedTraining(t *testing.T) {
 		cm.Name,
 		rwxPvc,
 		support.ContainerSizeSmall,
-		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamTrainingHubCPU),
+		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamJupyterUniversal),
 		env,
 		support.WithDeploymentLabels(map[string]string{
 			"kueue.x-k8s.io/queue-name": customLocalQueue.Name,

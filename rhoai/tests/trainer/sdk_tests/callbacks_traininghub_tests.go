@@ -168,7 +168,7 @@ func runCallbacksTrainingHub(t *testing.T, nnodes int, cfg callbacksTrainingConf
 		cm.Name,
 		rwxPvc,
 		support.ContainerSizeMedium,
-		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamJupyterUniversal),
 		env,
 	)
 	defer func() {
@@ -302,7 +302,7 @@ func RunJitCheckpointTrainingHub(t *testing.T, algorithm string, gpus int) {
 		cm.Name,
 		rwxPvc,
 		support.ContainerSizeMedium,
-		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(test, common.NotebookImageStreamJupyterUniversal),
 		env,
 	)
 	defer func() {

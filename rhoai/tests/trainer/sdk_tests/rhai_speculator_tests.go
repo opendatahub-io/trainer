@@ -153,7 +153,7 @@ func RunSpeculatorPipelineTest(t *testing.T, vllmGpuCount int, trainGpuCount int
 		env.cm.Name,
 		env.rwxPvc,
 		ContainerSizeMedium,
-		common.GetRecommendedNotebookImageFromImageStream(env.test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(env.test, common.NotebookImageStreamJupyterUniversal),
 		podEnv,
 	)
 	defer func() {
@@ -618,7 +618,7 @@ func RunSpeculatorOfflineTest(t *testing.T, trainGpuCount int) {
 		env.cm.Name,
 		env.rwxPvc,
 		ContainerSizeMedium,
-		common.GetRecommendedNotebookImageFromImageStream(env.test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(env.test, common.NotebookImageStreamJupyterUniversal),
 		podEnv,
 	)
 	defer func() {
@@ -792,7 +792,7 @@ func RunSpeculatorOnlineTest(t *testing.T, vllmGpuCount int, trainGpuCount int) 
 		env.cm.Name,
 		env.rwxPvc,
 		ContainerSizeMedium,
-		common.GetRecommendedNotebookImageFromImageStream(env.test, common.NotebookImageStreamTrainingHubCUDA),
+		common.GetRecommendedNotebookImageFromImageStream(env.test, common.NotebookImageStreamJupyterUniversal),
 		podEnv,
 	)
 	defer func() {
