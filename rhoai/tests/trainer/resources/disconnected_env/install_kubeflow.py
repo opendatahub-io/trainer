@@ -235,6 +235,16 @@ def install_from_git():
     return False
 
 
+def kubeflow_importable():
+    """Check whether kubeflow is already importable in this environment."""
+    try:
+        import kubeflow  # noqa: F401
+
+        return getattr(kubeflow, "__version__", "unknown")
+    except ImportError:
+        return None
+
+
 def main():
     # If KUBEFLOW_SKIP_INSTALL is set, skip installation entirely
     if os.environ.get("KUBEFLOW_SKIP_INSTALL", "").lower() == "true":
@@ -243,6 +253,23 @@ def main():
             "the version baked into the notebook image."
         )
         return 0
+
+    # Install-if-missing (workaround for RHAI-153717: the RHOAI 3.7.0-ea.1
+    # "Jupyter | CPU | Python 3.12" workbench image is missing the kubeflow
+    # package; fixed in 3.7 GA which ships it baked in): when kubeflow is
+    # already importable, use the baked version as-is (never downgrade an
+    # image that ships the SDK). Set KUBEFLOW_ENFORCE_VERSION=true to force
+    # installation of KUBEFLOW_REQUIRED_VERSION even when kubeflow is
+    # already present.
+    if os.environ.get("KUBEFLOW_ENFORCE_VERSION", "").lower() != "true":
+        baked_version = kubeflow_importable()
+        if baked_version is not None:
+            print(
+                f"kubeflow {baked_version} is already available in the notebook "
+                "image. Skipping installation (set KUBEFLOW_ENFORCE_VERSION=true "
+                "to force a specific version)."
+            )
+            return 0
 
     # If KUBEFLOW_INSTALL_FROM_GIT is set, install from git (for unreleased versions)
     if os.environ.get("KUBEFLOW_INSTALL_FROM_GIT", "").lower() == "true":
