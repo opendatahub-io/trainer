@@ -50,13 +50,17 @@ var (
 // +kubebuilder:webhook:path=/validate-trainer-kubeflow-org-v1alpha1-trainingruntime,mutating=false,failurePolicy=fail,sideEffects=None,groups=trainer.kubeflow.org,resources=trainingruntimes,verbs=create;update,versions=v1alpha1,name=validator.trainingruntime.trainer.kubeflow.org,admissionReviewVersions=v1
 
 // TrainingRuntimeValidator validates TrainingRuntimes
-type TrainingRuntimeValidator struct{}
+type TrainingRuntimeValidator struct {
+	secretAccessReviewer secretAccessReviewer
+}
 
 var _ admission.Validator[*trainer.TrainingRuntime] = (*TrainingRuntimeValidator)(nil)
 
 func setupWebhookForTrainingRuntime(mgr ctrl.Manager) error {
 	return ctrl.NewWebhookManagedBy(mgr, &trainer.TrainingRuntime{}).
-		WithValidator(&TrainingRuntimeValidator{}).
+		WithValidator(&TrainingRuntimeValidator{
+			secretAccessReviewer: &subjectAccessReviewer{client: mgr.GetClient()},
+		}).
 		Complete()
 }
 
@@ -71,7 +75,15 @@ func (w *TrainingRuntimeValidator) ValidateCreate(ctx context.Context, obj *trai
 			constants.RuntimeDeprecationPolicyURL,
 		))
 	}
-	return warnings, validateReplicatedJobs(obj.Spec.Template.Spec.ReplicatedJobs).ToAggregate()
+	if errors := validateReplicatedJobs(obj.Spec.Template.Spec.ReplicatedJobs); len(errors) > 0 {
+		return warnings, errors.ToAggregate()
+	}
+	return warnings, validateSecretKeyRefAccess(
+		ctx,
+		w.secretAccessReviewer,
+		obj.Namespace,
+		secretReferenceSource{value: obj.Spec, path: field.NewPath("spec")},
+	).ToAggregate()
 }
 
 func validateReplicatedJobs(rJobs []jobsetv1alpha2.ReplicatedJob) field.ErrorList {
@@ -141,7 +153,15 @@ func validateReplicatedJobs(rJobs []jobsetv1alpha2.ReplicatedJob) field.ErrorLis
 func (w *TrainingRuntimeValidator) ValidateUpdate(ctx context.Context, oldObj, newObj *trainer.TrainingRuntime) (admission.Warnings, error) {
 	log := ctrl.LoggerFrom(ctx).WithName("trainingruntime-webhook")
 	log.V(5).Info("Validating update", "trainingRuntime", klog.KObj(newObj))
-	return nil, validateReplicatedJobs(newObj.Spec.Template.Spec.ReplicatedJobs).ToAggregate()
+	if errors := validateReplicatedJobs(newObj.Spec.Template.Spec.ReplicatedJobs); len(errors) > 0 {
+		return nil, errors.ToAggregate()
+	}
+	return nil, validateSecretKeyRefAccess(
+		ctx,
+		w.secretAccessReviewer,
+		newObj.Namespace,
+		secretReferenceSource{value: newObj.Spec, path: field.NewPath("spec")},
+	).ToAggregate()
 }
 
 func (w *TrainingRuntimeValidator) ValidateDelete(ctx context.Context, obj *trainer.TrainingRuntime) (admission.Warnings, error) {
