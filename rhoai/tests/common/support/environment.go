@@ -67,6 +67,21 @@ const (
 	alpacaDatasetImageEnvVar = "ALPACA_DATASET_IMAGE"
 	// The environment variable referring to an image containing curl
 	curlImageEnvVar = "CURL_IMAGE"
+
+	// Universal runtime images (full image references with floating tags, e.g.
+	// registry.redhat.io/rhoai/odh-th-torch-cuda-py312:<tag>) for the
+	// managed-runtimes mode: when set, trainer tests create their own namespaced
+	// TrainingRuntimes from these images instead of relying on the built-in
+	// ClusterTrainingRuntimes, so the suite can run on clusters that ship a
+	// different (or partial) set of built-in runtimes.
+	RuntimeImageCUDAEnvVar = "RUNTIME_IMAGE_CUDA"
+	RuntimeImageROCmEnvVar = "RUNTIME_IMAGE_ROCM"
+	RuntimeImageCPUEnvVar  = "RUNTIME_IMAGE_CPU"
+
+	// Images for the speculator built-in runtimes, analogous to the universal
+	// runtime images above.
+	RuntimeImageModelOptEnvVar = "RUNTIME_IMAGE_MODEL_OPT"
+	RuntimeImageVLLMEnvVar     = "RUNTIME_IMAGE_VLLM"
 )
 
 type ClusterType string
@@ -198,6 +213,26 @@ func GetAlpacaDatasetImage() string {
 
 func GetCurlImage() string {
 	return lookupEnvOrDefault(curlImageEnvVar, "registry.redhat.io/ubi9/ubi-minimal@sha256:eba570d04193d1523a8576b1c0ff00e681c9edb1a41d4742559b6e3ff457601e")
+}
+
+func GetRuntimeImageCUDA() (string, bool) {
+	return os.LookupEnv(RuntimeImageCUDAEnvVar)
+}
+
+func GetRuntimeImageROCm() (string, bool) {
+	return os.LookupEnv(RuntimeImageROCmEnvVar)
+}
+
+func GetRuntimeImageCPU() (string, bool) {
+	return os.LookupEnv(RuntimeImageCPUEnvVar)
+}
+
+func GetRuntimeImageModelOpt() (string, bool) {
+	return os.LookupEnv(RuntimeImageModelOptEnvVar)
+}
+
+func GetRuntimeImageVLLM() (string, bool) {
+	return os.LookupEnv(RuntimeImageVLLMEnvVar)
 }
 
 func lookupEnvOrDefault(key, value string) string {

@@ -78,7 +78,7 @@ func RunTrainingFailureScenariosTest(t *testing.T) {
 		{Name: "OPENSHIFT_API_URL", Value: support.GetOpenShiftApiUrl(test)},
 		{Name: "NOTEBOOK_USER_TOKEN", Value: userToken},
 		{Name: "NOTEBOOK_NAMESPACE", Value: namespace.Name},
-		{Name: "TRAINING_RUNTIME", Value: trainerutils.DefaultTrainingHubRuntimeCUDA},
+		{Name: "TRAINING_RUNTIME", Value: trainerutils.EnsureTrainingRuntimeName(test, namespace.Name, trainerutils.DefaultTrainingHubRuntimeCUDA)},
 	}, buildKubeflowInstallEnv()...)
 	shellCmd := fmt.Sprintf(
 		"set -e; "+
@@ -177,7 +177,7 @@ func RunTorchrunTrainingFailureTest(t *testing.T) {
 		{Name: "AWS_SECRET_ACCESS_KEY", Value: secretKey},
 		{Name: "AWS_STORAGE_BUCKET", Value: bucket},
 		{Name: "AWS_STORAGE_BUCKET_SFT_DIR", Value: prefix},
-		{Name: "TRAINING_RUNTIME", Value: trainerutils.DefaultTrainingHubRuntimeCUDA},
+		{Name: "TRAINING_RUNTIME", Value: trainerutils.EnsureTrainingRuntimeName(test, namespace.Name, trainerutils.DefaultTrainingHubRuntimeCUDA)},
 	}, buildKubeflowInstallEnv()...)
 	shellCmd := fmt.Sprintf(
 		"set -e; "+

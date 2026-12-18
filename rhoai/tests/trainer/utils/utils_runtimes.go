@@ -20,6 +20,8 @@ import (
 	"errors"
 	"fmt"
 
+	trainerv1alpha1 "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/opendatahub-io/trainer/rhoai/tests/common/support"
@@ -147,6 +149,23 @@ var ExpectedRuntimes = []ClusterTrainingRuntime{
 // ClusterTrainingRuntime. Useful for extracting sidecar images (e.g. vLLM) that are defined
 // as initContainers with restartPolicy: Always.
 func GetSidecarImageFromClusterTrainingRuntime(test support.Test, runtimeName, initContainerName string) (string, error) {
+	// When custom runtime images are provided, use the replacement image for
+	// the init container and refuse to silently return the installed one.
+	if getters, ok := managedRuntimeInitImages[runtimeName]; ok {
+		if getter, ok := getters[initContainerName]; ok {
+			image, provided := getter()
+			if provided && image != "" {
+				test.T().Logf("Using managed image for %q init container of runtime %q: %s", initContainerName, runtimeName, image)
+				return image, nil
+			}
+		}
+	}
+	if CustomRuntimeImagesProvided() {
+		test.T().Fatalf(
+			"Custom runtime images (RUNTIME_IMAGE_*) are provided, but no replacement image is available for the %q init container of runtime %q. "+
+				"Provide the matching RUNTIME_IMAGE_* variable, or unset the RUNTIME_IMAGE_* variables to test the installed ClusterTrainingRuntimes.",
+			initContainerName, runtimeName)
+	}
 	runtime, err := test.Client().Trainer().TrainerV1alpha1().ClusterTrainingRuntimes().Get(
 		test.Ctx(),
 		runtimeName,
@@ -166,9 +185,40 @@ func GetSidecarImageFromClusterTrainingRuntime(test support.Test, runtimeName, i
 	return "", fmt.Errorf("no initContainer %q found in ClusterTrainingRuntime %q", initContainerName, runtimeName)
 }
 
-// GetImageFromClusterTrainingRuntime retrieves the container image from the named ClusterTrainingRuntime
-// on the cluster. Fails the test if the runtime is not found or has no image defined.
+// GetImageFromTrainingRuntimeSpec retrieves the first container image defined
+// in the given runtime spec, without applying any managed-image override. Use
+// it to validate what a runtime actually specifies on the cluster.
+func GetImageFromTrainingRuntimeSpec(spec trainerv1alpha1.TrainingRuntimeSpec) (string, error) {
+	for _, replicatedJob := range spec.Template.Spec.ReplicatedJobs {
+		for _, container := range replicatedJob.Template.Spec.Template.Spec.Containers {
+			if container.Image != "" {
+				return container.Image, nil
+			}
+		}
+	}
+	return "", errors.New("no container image found in the runtime spec")
+}
+
+// GetImageFromClusterTrainingRuntime retrieves the container image for the named
+// built-in runtime. When a replacement image is provided via the RUNTIME_IMAGE_*
+// environment variables, it takes precedence over the installed
+// ClusterTrainingRuntime; as a safety precaution the test fails when custom
+// runtime images are (partially) supplied but no replacement image is available
+// for this runtime, so tests never silently use the installed
+// ClusterTrainingRuntime image. Fails the test if the runtime is not found or
+// has no image defined.
 func GetImageFromClusterTrainingRuntime(test support.Test, runtimeName string) (string, error) {
+	if image, managed := ManagedRuntimeImage(runtimeName); managed {
+		test.T().Logf("Using managed image for runtime %q: %s", runtimeName, image)
+		return image, nil
+	}
+	if CustomRuntimeImagesProvided() {
+		test.T().Fatalf(
+			"Custom runtime images (RUNTIME_IMAGE_*) are provided, but no replacement image is available for runtime %q; "+
+				"refusing to silently use the image of the installed ClusterTrainingRuntime. "+
+				"Provide the matching RUNTIME_IMAGE_* variable or unset the RUNTIME_IMAGE_* variables.",
+			runtimeName)
+	}
 	runtime, err := test.Client().Trainer().TrainerV1alpha1().ClusterTrainingRuntimes().Get(
 		test.Ctx(),
 		runtimeName,
@@ -177,13 +227,10 @@ func GetImageFromClusterTrainingRuntime(test support.Test, runtimeName string) (
 	if err != nil {
 		return "", fmt.Errorf("failed to get ClusterTrainingRuntime %q: %w", runtimeName, err)
 	}
-	for _, replicatedJob := range runtime.Spec.Template.Spec.ReplicatedJobs {
-		for _, container := range replicatedJob.Template.Spec.Template.Spec.Containers {
-			if container.Image != "" {
-				test.T().Logf("Using image from ClusterTrainingRuntime %q: %s", runtimeName, container.Image)
-				return container.Image, nil
-			}
-		}
+	image, err := GetImageFromTrainingRuntimeSpec(runtime.Spec)
+	if err != nil {
+		return "", fmt.Errorf("in ClusterTrainingRuntime %q: %w", runtimeName, err)
 	}
-	return "", errors.New("no container image found in ClusterTrainingRuntime " + runtimeName)
+	test.T().Logf("Using image from ClusterTrainingRuntime %q: %s", runtimeName, image)
+	return image, nil
 }

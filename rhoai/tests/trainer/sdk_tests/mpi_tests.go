@@ -94,7 +94,7 @@ func runOpenMPICudaDistributedTraining(t *testing.T, accelerator support.Acceler
 		{Name: "NOTEBOOK_USER_TOKEN", Value: userToken},
 		{Name: "NOTEBOOK_NAMESPACE", Value: namespace.Name},
 		{Name: "NOTEBOOK_CONFIGMAP_NAME", Value: cm.Name},
-		{Name: "TRAINING_RUNTIME", Value: trainerutils.DefaultClusterTrainingRuntimeOpenMPICUDA},
+		{Name: "TRAINING_RUNTIME", Value: trainerutils.EnsureTrainingRuntimeName(test, namespace.Name, trainerutils.DefaultClusterTrainingRuntimeOpenMPICUDA)},
 		{Name: "GPU_TYPE", Value: acceleratorGPUType(accelerator)},
 	}, buildKubeflowInstallEnv()...)
 	if useKueue {

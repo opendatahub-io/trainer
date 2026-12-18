@@ -56,7 +56,7 @@ func runMPITrainJob(t *testing.T, deviceMode string) {
 	if deviceMode == "cpu" {
 		runtimeName = trainerutils.DefaultClusterTrainingRuntimeOpenMPICPU
 	}
-	runtimeRef := trainerv1alpha1.RuntimeRef{Name: runtimeName}
+	runtimeRef := trainerutils.ManagedRuntimeRef(test, namespace, runtimeName)
 	expectedImage, err := trainerutils.GetImageFromClusterTrainingRuntime(test, runtimeName)
 	test.Expect(err).NotTo(HaveOccurred())
 
