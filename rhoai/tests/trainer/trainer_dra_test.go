@@ -63,9 +63,7 @@ func TestDraFieldsOnTrainJobReachPods(t *testing.T) {
 		test.Ctx(), &trainerv1alpha1.TrainJob{
 			ObjectMeta: metav1.ObjectMeta{GenerateName: "test-dra-trainjob-"},
 			Spec: trainerv1alpha1.TrainJobSpec{
-				RuntimeRef: trainerv1alpha1.RuntimeRef{
-					Name: trainerutils.DefaultClusterTrainingRuntimeCUDA,
-				},
+				RuntimeRef: trainerutils.ManagedRuntimeRef(test, namespace, trainerutils.DefaultClusterTrainingRuntimeCUDA),
 				Trainer: &trainerv1alpha1.Trainer{
 					NumNodes: Ptr(int32(2)),
 					Command:  []string{"sleep", "60"},

@@ -110,7 +110,7 @@ func runTrainerWorkloadNetworkPolicyTest(t *testing.T, sourceNamespace, workload
 			Namespace:    workloadNamespace,
 		},
 		Spec: trainerv1alpha1.TrainJobSpec{
-			RuntimeRef: trainerv1alpha1.RuntimeRef{Name: trainerutils.DefaultClusterTrainingRuntimeCPU},
+			RuntimeRef: trainerutils.ManagedRuntimeRef(test, workloadNamespace, trainerutils.DefaultClusterTrainingRuntimeCPU),
 			Trainer: &trainerv1alpha1.Trainer{
 				Image:    Ptr(image),
 				Command:  []string{"python", "-c", trainerNetpolHTTPServerCommand()},

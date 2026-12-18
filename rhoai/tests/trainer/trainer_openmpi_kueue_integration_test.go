@@ -280,9 +280,7 @@ func createOpenMPICudaKueueTrainJob(test Test, namespace, queueName, configMapNa
 			},
 		},
 		Spec: trainerv1alpha1.TrainJobSpec{
-			RuntimeRef: trainerv1alpha1.RuntimeRef{
-				Name: trainerutils.DefaultClusterTrainingRuntimeOpenMPICUDA,
-			},
+			RuntimeRef: trainerutils.ManagedRuntimeRef(test, namespace, trainerutils.DefaultClusterTrainingRuntimeOpenMPICUDA),
 			Trainer: &trainerv1alpha1.Trainer{
 				Command:  command,
 				NumNodes: Ptr(int32(2)),

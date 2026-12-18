@@ -73,20 +73,8 @@ func TestDefaultClusterTrainingRuntimes(t *testing.T) {
 		test.T().Logf("ClusterTrainingRuntime '%s' is present", runtime.Name)
 
 		// Find container image from the runtime spec
-		var foundImage string
-		for _, replicatedJob := range runtime.Spec.Template.Spec.ReplicatedJobs {
-			for _, container := range replicatedJob.Template.Spec.Template.Spec.Containers {
-				if container.Image != "" {
-					foundImage = container.Image
-					break
-				}
-			}
-			if foundImage != "" {
-				break
-			}
-		}
-
-		test.Expect(foundImage).NotTo(BeEmpty(), "No container image found in ClusterTrainingRuntime %s", runtime.Name)
+		foundImage, err := trainerutils.GetImageFromTrainingRuntimeSpec(runtime.Spec)
+		test.Expect(err).NotTo(HaveOccurred(), "No container image found in ClusterTrainingRuntime %s", runtime.Name)
 		test.T().Logf("Image referred in ClusterTrainingRuntime is %s", foundImage)
 
 		if trainerutils.IsSpeculatorRuntime(runtime.Name) {
@@ -169,7 +157,10 @@ func TestOpenMPICudaClusterTrainingRuntime(t *testing.T) {
 	)
 	test.Expect(err).NotTo(HaveOccurred(), "Failed to get ClusterTrainingRuntime %s", trainerutils.DefaultClusterTrainingRuntimeOpenMPICUDA)
 
-	foundImage, err := trainerutils.GetImageFromClusterTrainingRuntime(test, trainerutils.DefaultClusterTrainingRuntimeOpenMPICUDA)
+	// Validate the image the installed runtime actually specifies, ignoring any
+	// managed-image override (GetImageFromClusterTrainingRuntime would return
+	// the RUNTIME_IMAGE_* replacement in managed mode).
+	foundImage, err := trainerutils.GetImageFromTrainingRuntimeSpec(runtime.Spec)
 	test.Expect(err).NotTo(HaveOccurred())
 	test.Expect(foundImage).NotTo(BeEmpty(), "No container image found in ClusterTrainingRuntime %s", runtime.Name)
 	test.Expect(foundImage).To(ContainSubstring(trainerutils.DefaultClusterTrainingRuntimeOpenMPICUDAImage),
@@ -267,8 +258,9 @@ func TestRunTrainJobWithDefaultClusterTrainingRuntimes(t *testing.T) {
 
 		test.T().Logf("TrainJob with ClusterTrainingRuntime '%s' completed successfully", runtime.Name)
 
-		if IsRhoai(test) {
-			// Verify container images in the pods created by the TrainJob
+		if IsRhoai(test) && !trainerutils.CustomRuntimeImagesProvided() {
+			// Verify container images in the pods created by the TrainJob.
+			// Skipped with custom runtime images: they are not part of the product CSV.
 			verifyPodContainerImages(test, namespace, trainJob.Name)
 		}
 	}
@@ -292,9 +284,7 @@ func createTrainJob(test Test, namespace, runtimeName string) *trainerv1alpha1.T
 			Namespace:    namespace,
 		},
 		Spec: trainerv1alpha1.TrainJobSpec{
-			RuntimeRef: trainerv1alpha1.RuntimeRef{
-				Name: runtimeName,
-			},
+			RuntimeRef: trainerutils.ManagedRuntimeRef(test, namespace, runtimeName),
 			Trainer: &trainerv1alpha1.Trainer{
 				Command: []string{
 					"python",

@@ -103,7 +103,10 @@ the test, not skip it.
 | `NOTEBOOK_USER_NAME` / `NOTEBOOK_USER_TOKEN` | Authenticated user used by the Kubeflow SDK tests (Tier 1/2). Provide an OpenShift user and token with access to `APPLICATIONS_NAMESPACE`. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_ENDPOINT`, `AWS_INTERNAL_ENDPOINT` | S4 object storage credentials for dataset tests (Tier 2). |
 | `TEST_OUTPUT_DIR` | Directory for test-produced output files. |
-| `TEST_TIMEOUT_SHORT` / `TEST_TIMEOUT_MEDIUM` / `TEST_TIMEOUT_LONG` | Timeout budgets used by wait helpers. |
+| `RUNTIME_IMAGE_CUDA` / `RUNTIME_IMAGE_ROCM` / `RUNTIME_IMAGE_CPU` | Universal runtime images (full image references with floating tags, e.g. `registry.redhat.io/rhoai/odh-th-torch-cuda-py312:<tag>`). Each variable switches its image family to a test-managed namespaced TrainingRuntime that mirrors the installed built-in ClusterTrainingRuntime with the image replaced — used to validate nightly/universal images against the deployed runtime specs. Partial sets are supported, but once any variable is set, tests fail rather than silently falling back to a runtime without image replacement. See [Managed Runtimes Mode](trainer/README.md#managed-runtimes-mode). |
+| `RUNTIME_IMAGE_MODEL_OPT` / `RUNTIME_IMAGE_VLLM` | Images for the speculator built-in runtimes (`speculator-model-opt-cuda`, and the `vllm-sidecar` init container of `vllm-extract-cuda`), analogous to the universal runtime images above. |
+| `TEST_TIMEOUT_SHORT` / `TEST_TIMEOUT_MEDIUM` / `TEST_TIMEOUT_LONG` / `TEST_TIMEOUT_DOUBLE` / `TEST_TIMEOUT_GPU_PROVISIONING` | Timeout budgets used by wait helpers. |
+| `KUBEFLOW_GIT_URL` / `KUBEFLOW_REQUIRED_VERSION` / `KUBEFLOW_PYPI_INDEX_URL` | How the Kubeflow SDK tests install the `kubeflow` package in the notebook container: from a git repository (`KUBEFLOW_GIT_URL`), a specific version from a package index (`KUBEFLOW_REQUIRED_VERSION`, optionally `KUBEFLOW_PYPI_INDEX_URL`), or — when neither is set — the SDK baked into the notebook image. |
 | `HF_TOKEN` | HuggingFace token for downloading models that require authentication. |
 
 ## Trainer-specific documentation
