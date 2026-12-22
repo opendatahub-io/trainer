@@ -319,7 +319,9 @@ deploy-trainer-operator: install-jobset-operator ## Deploy Trainer through the t
 		exit 1
 	fi
 	# Map the images built for this pull request to the variables the operator
-	# consumes. Repositories without an entry fail instead of being ignored.
+	# consumes. Repositories without an entry fail instead of being ignored;
+	# entries mapped to "-" are skipped (known, but not consumed by the
+	# Trainer deployment).
 	declare -A known=()
 	while IFS='=' read -r repo var; do
 		[[ -z "$${repo}" || "$${repo}" == \#* ]] && continue
@@ -340,6 +342,10 @@ deploy-trainer-operator: install-jobset-operator ## Deploy Trainer through the t
 		done
 		if [[ -z "$${var}" ]]; then
 			unknown+=("$${image}")
+			continue
+		fi
+		if [[ "$${var}" == "-" ]]; then
+			echo "Skipping $${image} (not consumed by the Trainer deployment)"
 			continue
 		fi
 		resolved["$${var}"]="$${image}"
