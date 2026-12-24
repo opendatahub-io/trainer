@@ -99,7 +99,7 @@ func RunFashionMnistCpuDistributedTraining(t *testing.T) {
 		{Name: "AWS_SECRET_ACCESS_KEY", Value: secretKey},
 		{Name: "AWS_STORAGE_BUCKET", Value: bucket},
 		{Name: "AWS_STORAGE_BUCKET_MNIST_DIR", Value: prefix},
-		{Name: "TRAINING_RUNTIME", Value: trainerutils.DefaultClusterTrainingRuntimeCPU},
+		{Name: "TRAINING_RUNTIME", Value: trainerutils.EnsureTrainingRuntimeName(test, namespace.Name, trainerutils.DefaultClusterTrainingRuntimeCPU)},
 		{Name: "GPU_TYPE", Value: "cpu"},
 	}, buildKubeflowInstallEnv()...)
 	shellCmd := fmt.Sprintf(
@@ -232,7 +232,7 @@ func RunFashionMnistKueueCpuDistributedTraining(t *testing.T) {
 		{Name: "AWS_SECRET_ACCESS_KEY", Value: secretKey},
 		{Name: "AWS_STORAGE_BUCKET", Value: bucket},
 		{Name: "AWS_STORAGE_BUCKET_MNIST_DIR", Value: prefix},
-		{Name: "TRAINING_RUNTIME", Value: trainerutils.DefaultClusterTrainingRuntimeCPU},
+		{Name: "TRAINING_RUNTIME", Value: trainerutils.EnsureTrainingRuntimeName(test, namespace.Name, trainerutils.DefaultClusterTrainingRuntimeCPU)},
 		{Name: "GPU_TYPE", Value: "cpu"},
 		{Name: "KUEUE_QUEUE_NAME", Value: customLocalQueue.Name},
 	}, buildKubeflowInstallEnv()...)

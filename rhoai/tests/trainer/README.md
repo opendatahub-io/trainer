@@ -57,6 +57,48 @@ Post-upgrade tests compare resource `metadata.generation` against pre-upgrade ba
 - When Trainer API changes introduce spec mutations during upgrade, add the version pair to `specMutationExpectedPaths` in [`utils/utils_upgrade.go`](utils/utils_upgrade.go).
 - When RHOAIENG-48867 is fixed upstream, remove the `t.Skip` calls in `trainer_kueue_upgrade_training_test.go` to enable the default and specific runtime Kueue tests.
 
+## Managed Runtimes Mode
+
+On clusters where the built-in ClusterTrainingRuntimes are installed but their
+images should be overridden (e.g. to validate nightly universal images), the
+suite can create its own namespaced TrainingRuntimes that mirror the installed
+built-in runtimes, replacing the container image with the one provided via the
+`RUNTIME_IMAGE_*` environment variables (see the
+[module README](../README.md)):
+
+```bash
+RUNTIME_IMAGE_CUDA=registry.redhat.io/rhoai/odh-th-torch-cuda-py312:<tag> \
+TEST_TIER=KFTO-CUDA go test ./trainer/ -count=1 -v -timeout 4h
+```
+
+Each `RUNTIME_IMAGE_*` variable switches its image family, and partial image
+sets are supported — but as a safety precaution, once any variable is set,
+every runtime the tests reference must have a replacement image: a test that
+would otherwise fall back to an installed ClusterTrainingRuntime without image
+replacement fails instead, so tests never silently validate cluster images
+when custom images were meant to be tested. In this mode:
+
+- Tests that reference a built-in runtime create a namespaced
+  TrainingRuntime mirroring the installed ClusterTrainingRuntime (same spec,
+  replaced image) in the test namespace and reference it with
+  `kind: TrainingRuntime` in the TrainJob runtimeRef. The Kubeflow SDK tests
+  pick the namespaced runtime up automatically, since the SDK prefers
+  namespace-scoped runtimes.
+- The built-in ClusterTrainingRuntimes must be installed on the cluster — the
+  managed runtimes only override their images, so the specs stay aligned with
+  the deployed RHOAI.
+- Tests that only need the runtime image (e.g. fashion-mnist,
+  sft-stock-trl) use the image provided via the environment variables
+  directly.
+- Tests validating the installed set of built-in ClusterTrainingRuntimes
+  still run as-is against whatever the cluster provides.
+- The speculator runtimes are covered too: provide
+  `RUNTIME_IMAGE_MODEL_OPT` and `RUNTIME_IMAGE_VLLM` (for the `vllm-sidecar`
+  init container of `vllm-extract-cuda`) to run the speculator tests in this
+  mode. Every built-in runtime must have a `RUNTIME_IMAGE_*` mapping — a
+  missing mapping fails the test, so a new built-in runtime cannot be
+  silently skipped.
+
 ## GPU Requirements
 
 > **Note:** The TrainingHub SDK tests (`TestOsftTrainingHubMultiNodeMultiGPU`, `TestLoraTrainingHubMultiNodeMultiGPU`, `TestSftTrainingHubMultiNodeMultiGPU`) require **NVIDIA Ampere or newer GPUs** (e.g. A100, H100). The training runtime image (`odh-th-torch-cuda-py312`, referenced as `DefaultTrainingHubRuntimeCUDA` in [`utils/utils_runtimes.go`](utils/utils_runtimes.go)) ships with `flash-attn==2.8.3.post1`, which requires compute capability >= 8.0. These tests will not work on pre-Ampere GPUs such as T4 or V100.

@@ -302,6 +302,7 @@ func runRhaiFeaturesTestWithConfig(t *testing.T, config RhaiFeatureConfig) {
 	default:
 		t.Fatalf("unsupported accelerator: %+v", config.Accelerator)
 	}
+	trainingRuntime = trainerutils.EnsureTrainingRuntimeName(test, namespace.Name, trainingRuntime)
 
 	// S3/MinIO configuration for disconnected environments (optional)
 	// Note: For S3 checkpoint tests, we create a separate bucket for checkpoints.

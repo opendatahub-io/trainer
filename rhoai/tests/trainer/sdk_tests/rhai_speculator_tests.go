@@ -594,7 +594,7 @@ func RunSpeculatorOfflineTest(t *testing.T, trainGpuCount int) {
 		{Name: "REGENERATE_RESPONSES", Value: regenerateResponses},
 		{Name: "DATAGEN_CONCURRENCY", Value: "2"},
 		{Name: "HIDDEN_STATES_DTYPE", Value: "bfloat16"},
-		{Name: "TRAINING_RUNTIME", Value: trainerutils.DefaultSpeculatorModelOptRuntimeCUDA},
+		{Name: "TRAINING_RUNTIME", Value: trainerutils.EnsureTrainingRuntimeName(env.test, env.namespace.Name, trainerutils.DefaultSpeculatorModelOptRuntimeCUDA)},
 	}, s3Env...)
 	podEnv = append(podEnv, buildKubeflowInstallEnv()...)
 
@@ -768,7 +768,7 @@ func RunSpeculatorOnlineTest(t *testing.T, vllmGpuCount int, trainGpuCount int) 
 		{Name: "ENABLE_PROGRESSION_TRACKING", Value: "true"},
 		{Name: "REGENERATE_RESPONSES", Value: regenerateResponses},
 		{Name: "HIDDEN_STATES_DTYPE", Value: "bfloat16"},
-		{Name: "TRAINING_RUNTIME", Value: trainerutils.DefaultSpeculatorvLLMExtractRuntimeCUDA},
+		{Name: "TRAINING_RUNTIME", Value: trainerutils.EnsureTrainingRuntimeName(env.test, env.namespace.Name, trainerutils.DefaultSpeculatorvLLMExtractRuntimeCUDA)},
 	}, s3Env...)
 	podEnv = append(podEnv, buildKubeflowInstallEnv()...)
 

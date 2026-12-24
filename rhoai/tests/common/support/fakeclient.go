@@ -19,6 +19,7 @@ package support
 import (
 	"testing"
 
+	faketrainer "github.com/kubeflow/trainer/v2/pkg/client/clientset/versioned/fake"
 	"k8s.io/apimachinery/pkg/runtime"
 	fakeDynamic "k8s.io/client-go/dynamic/fake"
 	fakeCore "k8s.io/client-go/kubernetes/fake"
@@ -36,6 +37,7 @@ func NewTest(t *testing.T) *T {
 	fakerouteClient := fakeroute.NewSimpleClientset()
 	fakekueueClient := fakekueue.NewSimpleClientset()
 	fakedynamicClient := fakeDynamic.NewSimpleDynamicClient(runtime.NewScheme())
+	faketrainerClient := faketrainer.NewSimpleClientset()
 
 	test := With(t).(*T)
 	test.client = &testClient{
@@ -45,6 +47,7 @@ func NewTest(t *testing.T) *T {
 		route:   fakerouteClient,
 		kueue:   fakekueueClient,
 		dynamic: fakedynamicClient,
+		trainer: faketrainerClient,
 	}
 	return test
 }
