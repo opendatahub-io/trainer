@@ -12,10 +12,10 @@ This guide covers setting up and running trainer v2/SDK tests in a disconnected 
 - **Go 1.24** (not 1.25+) for running tests
 - **Notebook image with Python 3.9+** (required for kubeflow-trainer-api>=2.0.0)
 
-> **Note on PyPI**: The `kubeflow` package is **not on public PyPI** - it's only available on Red Hat indexes:
-> - CPU: `https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6/cpu-ubi9/simple/`
-> - CUDA: `https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6/cuda13.0-ubi9/simple/`
-> - ROCm: `https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6/rocm7.14-ubi9/simple/`
+> **Note on PyPI**: The `kubeflow` package is **not on public PyPI** - it's only available on the Red Hat AIPCC content channels:
+> - CPU: `https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/`
+> - CUDA: `https://packages.redhat.com/api/pypi/public-rhai/cuda13.0-torch2.13-el9.8/simple/`
+> - ROCm: `https://packages.redhat.com/api/pypi/public-rhai/rocm7.14-torch2.12-el9.8/simple/`
 >
 > Tests automatically use the correct Red Hat index based on accelerator type. For fully disconnected environments, mirror these indexes or use the S3 wheel fallback.
 
@@ -210,7 +210,7 @@ The prestage script creates this structure:
 │   └── train/
 │       └── train_All_100.jsonl
 └── wheels/
-    └── kubeflow-0.3.0+rhaiv.2-py3-none-any.whl  # See Step 3
+    └── kubeflow-0.5.0+rhaiv.1-2-py3-none-any.whl  # See Step 3
 ```
 
 ---
@@ -225,12 +225,12 @@ The RHAI features require a specific version of the Kubeflow SDK that may not be
 # Clone and build the wheel
 git clone https://github.com/opendatahub-io/kubeflow-sdk.git
 cd kubeflow-sdk
-git checkout v0.3.0+rhaiv.2
+git checkout v0.5.0+rhaiv.1
 pip install build
 python -m build --wheel
 
 # Or download pre-built wheel
-pip download "kubeflow @ git+https://github.com/opendatahub-io/kubeflow-sdk.git@v0.3.0+rhaiv.2" \
+pip download "kubeflow @ git+https://github.com/opendatahub-io/kubeflow-sdk.git@v0.5.0+rhaiv.1" \
   --no-deps -d /tmp/wheels
 ```
 
@@ -238,7 +238,7 @@ pip download "kubeflow @ git+https://github.com/opendatahub-io/kubeflow-sdk.git@
 
 ```bash
 # Upload wheel to S3
-mc cp kubeflow-0.3.0+rhaiv.2-py3-none-any.whl myminio/<bucket>/wheels/
+mc cp kubeflow-0.5.0+rhaiv.1-2-py3-none-any.whl myminio/<bucket>/wheels/
 ```
 
 ### 3.3 (Alternative) Upload to PyPI Mirror
@@ -247,7 +247,7 @@ If you have a PyPI mirror (Nexus, DevPI):
 
 ```bash
 twine upload --repository-url https://<pypi-mirror>/repository/pypi/ \
-  dist/kubeflow-0.3.0+rhaiv.2-py3-none-any.whl
+  dist/kubeflow-0.5.0+rhaiv.1-2-py3-none-any.whl
 ```
 
 ---
@@ -291,8 +291,8 @@ export AWS_STORAGE_BUCKET_SFT_DIR="sft-data"      # SFT test
 export AWS_STORAGE_BUCKET_JIT_DIR="jit-data"      # JIT checkpoint test
 
 # Kubeflow wheel S3 path (default shown)
-export KUBEFLOW_WHEEL_S3_KEY="wheels/kubeflow-0.3.0+rhaiv.2-8-py3-none-any.whl"
-export KUBEFLOW_REQUIRED_VERSION="0.3.0+rhaiv.2"
+export KUBEFLOW_WHEEL_S3_KEY="wheels/kubeflow-0.5.0+rhaiv.1-2-py3-none-any.whl"
+export KUBEFLOW_REQUIRED_VERSION="0.5.0+rhaiv.1"
 
 # SSL verification (set to "false" for self-signed certs on S3)
 export VERIFY_SSL="false"
@@ -391,7 +391,7 @@ ModuleNotFoundError: No module named 'kubeflow.trainer'
 **Fix:**
 1. Upload correct wheel to S3:
    ```bash
-   mc cp kubeflow-0.3.0+rhaiv.2-py3-none-any.whl myminio/<bucket>/wheels/
+   mc cp kubeflow-0.5.0+rhaiv.1-2-py3-none-any.whl myminio/<bucket>/wheels/
    ```
 2. Verify `KUBEFLOW_WHEEL_S3_KEY` points to correct path
 
@@ -526,7 +526,7 @@ Training completed successfully
 | `AWS_SECRET_ACCESS_KEY` | Disconnected only | S3 secret key |
 | `AWS_STORAGE_BUCKET` | Disconnected only | S3 bucket name |
 | `PIP_INDEX_URL` | Optional | Override PyPI URL (default: Red Hat index based on accelerator) |
-| `PIP_TRUSTED_HOST` | Optional | PyPI mirror hostname for SSL bypass (default: console.redhat.com) |
+| `PIP_TRUSTED_HOST` | Optional | PyPI mirror hostname for SSL bypass (default: packages.redhat.com) |
 | `TEST_TIMEOUT_LONG` | Recommended | Test timeout (default 5m, set to 15m) |
 | `VERIFY_SSL` | Optional | Set to "false" for self-signed S3 certs |
 | `GPU_TYPE` | Auto | Auto-detected from test (cpu/nvidia/amd) - selects correct PyPI index |

@@ -11,14 +11,14 @@ falls back to S3 wheel if PyPI fails.
 Environment variables:
     - GPU_TYPE: Accelerator type (cpu, nvidia/cuda, amd/rocm) - determines
       which Red Hat PyPI index to use
-    - KUBEFLOW_REQUIRED_VERSION: Required version (default: 0.3.0+rhaiv.2)
+    - KUBEFLOW_REQUIRED_VERSION: Required version (default: 0.5.0+rhaiv.1)
 
 S3 fallback env vars:
     - AWS_DEFAULT_ENDPOINT
     - AWS_ACCESS_KEY_ID
     - AWS_SECRET_ACCESS_KEY
     - AWS_STORAGE_BUCKET
-    - KUBEFLOW_WHEEL_S3_KEY (optional, default: wheels/kubeflow-0.3.0+rhaiv.2-py3-none-any.whl)
+    - KUBEFLOW_WHEEL_S3_KEY (optional, default: wheels/kubeflow-0.5.0+rhaiv.1-2-py3-none-any.whl)
 """
 
 import os
@@ -69,31 +69,32 @@ def redact_text(text: str) -> str:
 
 def get_required_version():
     """Get required kubeflow version from env or use default."""
-    return os.environ.get("KUBEFLOW_REQUIRED_VERSION", "0.5.0+rhaiv.0")
+    return os.environ.get("KUBEFLOW_REQUIRED_VERSION", "0.5.0+rhaiv.1")
 
 
 def get_rhai_pypi_index() -> str:
     """
     Get the appropriate Red Hat PyPI index URL based on accelerator type.
 
-    kubeflow package is NOT on public PyPI - only on Red Hat indexes:
-    - CPU: https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6/cpu-ubi9/simple/
-    - CUDA: https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6/cuda13.0-ubi9/simple/
-    - ROCm: https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6/rocm7.14-ubi9/simple/
+    kubeflow package is NOT on public PyPI - only on the Red Hat AIPCC
+    content channels:
+    - CPU: https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/
+    - CUDA: https://packages.redhat.com/api/pypi/public-rhai/cuda13.0-torch2.13-el9.8/simple/
+    - ROCm: https://packages.redhat.com/api/pypi/public-rhai/rocm7.14-torch2.12-el9.8/simple/
     """
     custom_index = os.environ.get("KUBEFLOW_PYPI_INDEX_URL")
     if custom_index:
         return custom_index
 
     gpu_type = os.environ.get("GPU_TYPE", "cpu").lower()
-    base = "https://console.redhat.com/api/pypi/public-rhai/rhoai/3.6"
+    base = "https://packages.redhat.com/api/pypi/public-rhai"
 
     if "nvidia" in gpu_type or "cuda" in gpu_type:
-        return f"{base}/cuda13.0-ubi9/simple/"
+        return f"{base}/cuda13.0-torch2.13-el9.8/simple/"
     elif "amd" in gpu_type or "rocm" in gpu_type:
-        return f"{base}/rocm7.14-ubi9/simple/"
+        return f"{base}/rocm7.14-torch2.12-el9.8/simple/"
     else:
-        return f"{base}/cpu-ubi9/simple/"
+        return f"{base}/cpu-torch2.13-el9.8/simple/"
 
 
 def verify_kubeflow_version():
@@ -135,7 +136,7 @@ def install_from_pypi():
         "--index-url",
         rhai_index,
         "--trusted-host",
-        "console.redhat.com",
+        "packages.redhat.com",
         f"kubeflow=={required_version}",
     ]
 
@@ -191,7 +192,7 @@ def install_from_s3():
 
         # Get wheel path from env var or use default
         wheel_key = os.environ.get(
-            "KUBEFLOW_WHEEL_S3_KEY", "wheels/kubeflow-0.3.0+rhaiv.2-py3-none-any.whl"
+            "KUBEFLOW_WHEEL_S3_KEY", "wheels/kubeflow-0.5.0+rhaiv.1-2-py3-none-any.whl"
         )
         # Preserve original wheel filename (pip requires valid wheel name)
         wheel_filename = wheel_key.split("/")[-1]
