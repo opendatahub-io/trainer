@@ -22,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/klog/v2"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	trainer "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
@@ -31,13 +32,19 @@ import (
 // +kubebuilder:webhook:path=/validate-trainer-kubeflow-org-v1alpha1-optimizationjob,mutating=false,failurePolicy=fail,sideEffects=None,groups=trainer.kubeflow.org,resources=optimizationjobs,verbs=create,versions=v1alpha1,name=validator.optimizationjob.trainer.kubeflow.org,admissionReviewVersions=v1
 
 // OptimizationJobValidator validates OptimizationJobs.
-type OptimizationJobValidator struct{}
+type OptimizationJobValidator struct {
+	client               client.Client
+	secretAccessReviewer secretAccessReviewer
+}
 
 var _ admission.Validator[*trainer.OptimizationJob] = (*OptimizationJobValidator)(nil)
 
 func setupWebhookForOptimizationJob(mgr ctrl.Manager) error {
 	return ctrl.NewWebhookManagedBy(mgr, &trainer.OptimizationJob{}).
-		WithValidator(&OptimizationJobValidator{}).
+		WithValidator(&OptimizationJobValidator{
+			client:               mgr.GetClient(),
+			secretAccessReviewer: &subjectAccessReviewer{client: mgr.GetClient()},
+		}).
 		Complete()
 }
 
@@ -53,7 +60,14 @@ func (w *OptimizationJobValidator) ValidateCreate(ctx context.Context, obj *trai
 			field.Forbidden(field.NewPath("spec"), "OptimizationJob feature gate is disabled"),
 		}.ToAggregate()
 	}
-	return nil, nil
+	return nil, validateTrainJobSpecSecretAccess(
+		ctx,
+		w.client,
+		w.secretAccessReviewer,
+		obj.Namespace,
+		obj.Spec.TrainJobTemplate.Spec,
+		field.NewPath("spec", "trainJobTemplate", "spec"),
+	).ToAggregate()
 }
 
 func (w *OptimizationJobValidator) ValidateUpdate(context.Context, *trainer.OptimizationJob, *trainer.OptimizationJob) (admission.Warnings, error) {

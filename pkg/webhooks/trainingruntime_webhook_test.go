@@ -18,6 +18,7 @@ package webhooks
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -76,6 +77,35 @@ func TestTrainingRuntimeValidateCreate(t *testing.T) {
 				t.Fatalf("unexpected warnings (-want, +got): %s", diff)
 			}
 		})
+	}
+}
+
+func TestTrainingRuntimeRequiresNamespacedSecretAccess(t *testing.T) {
+	secretEnv := corev1.EnvVar{
+		Name: "TOKEN",
+		ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: "runtime-secret"},
+			Key:                  "token",
+		}},
+	}
+	jobSet := testingutil.MakeJobSetWrapper("", "").
+		Replicas(1, constants.DatasetInitializer, constants.ModelInitializer, constants.Node).
+		Env(constants.Node, constants.Node, secretEnv).
+		Obj()
+	runtime := testingutil.MakeTrainingRuntimeWrapper("team-a", "test-runtime").
+		RuntimeSpec(trainer.TrainingRuntimeSpec{
+			Template: trainer.JobSetTemplateSpec{Spec: jobSet.Spec},
+		}).
+		Obj()
+	reviewer := &fakeSecretAccessReviewer{allowed: map[string]bool{"runtime-secret": false}}
+	validator := &TrainingRuntimeValidator{secretAccessReviewer: reviewer}
+
+	_, err := validator.ValidateCreate(admissionContext("alice"), runtime)
+	if err == nil || !strings.Contains(err.Error(), `namespace "team-a"`) {
+		t.Fatalf("expected namespaced Secret access denial, got %v", err)
+	}
+	if len(reviewer.reviewed) != 1 || reviewer.reviewed[0] != "runtime-secret" {
+		t.Fatalf("expected runtime-secret to be reviewed, got %v", reviewer.reviewed)
 	}
 }
 

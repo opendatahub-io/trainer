@@ -28,6 +28,7 @@ import (
 	"k8s.io/klog/v2"
 	"k8s.io/utils/clock"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	trainer "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
@@ -97,7 +98,9 @@ func (d *TrainJobDefaulter) Default(ctx context.Context, trainJob *trainer.Train
 
 // TrainJobValidator validates TrainJobs
 type TrainJobValidator struct {
-	runtimes map[string]runtime.Runtime
+	runtimes             map[string]runtime.Runtime
+	client               client.Client
+	secretAccessReviewer secretAccessReviewer
 }
 
 var _ admission.Validator[*trainer.TrainJob] = (*TrainJobValidator)(nil)
@@ -105,7 +108,11 @@ var _ admission.Validator[*trainer.TrainJob] = (*TrainJobValidator)(nil)
 func setupWebhookForTrainJob(mgr ctrl.Manager, run map[string]runtime.Runtime) error {
 	return ctrl.NewWebhookManagedBy(mgr, &trainer.TrainJob{}).
 		WithDefaulter(&TrainJobDefaulter{clock: clock.RealClock{}}).
-		WithValidator(&TrainJobValidator{runtimes: run}).
+		WithValidator(&TrainJobValidator{
+			runtimes:             run,
+			client:               mgr.GetClient(),
+			secretAccessReviewer: &subjectAccessReviewer{client: mgr.GetClient()},
+		}).
 		Complete()
 }
 
@@ -127,7 +134,15 @@ func (w *TrainJobValidator) ValidateCreate(ctx context.Context, obj *trainer.Tra
 		return nil, fmt.Errorf("unsupported runtime: %s", runtimeRefGK)
 	}
 	warnings, errors := runtime.ValidateObjects(ctx, nil, obj)
-	return warnings, errors.ToAggregate()
+	if len(errors) > 0 {
+		return warnings, errors.ToAggregate()
+	}
+	if errors := validateTrainJobSpecSecretAccess(
+		ctx, w.client, w.secretAccessReviewer, obj.Namespace, obj.Spec, field.NewPath("spec"),
+	); len(errors) > 0 {
+		return warnings, errors.ToAggregate()
+	}
+	return warnings, nil
 }
 
 func (w *TrainJobValidator) ValidateUpdate(ctx context.Context, oldObj, newObj *trainer.TrainJob) (admission.Warnings, error) {
@@ -152,7 +167,15 @@ func (w *TrainJobValidator) ValidateUpdate(ctx context.Context, oldObj, newObj *
 	}
 	warnings, errors := runtime.ValidateObjects(ctx, oldObj, newObj)
 	errors = append(errors, validateTrainJobImmutability(oldObj, newObj)...)
-	return warnings, errors.ToAggregate()
+	if len(errors) > 0 {
+		return warnings, errors.ToAggregate()
+	}
+	if errors := validateTrainJobSpecSecretAccess(
+		ctx, w.client, w.secretAccessReviewer, newObj.Namespace, newObj.Spec, field.NewPath("spec"),
+	); len(errors) > 0 {
+		return warnings, errors.ToAggregate()
+	}
+	return warnings, nil
 }
 
 // validateTrainJobImmutability enforces that spec.trainer and spec.initializer do not change
